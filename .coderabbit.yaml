@@ -1,0 +1,32 @@
+# CodeRabbit AI Review Configuration for rb-lean/rean
+language: "en-US"
+early_access: true
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope: "org"
+
+instructions: |
+  You are reviewing changes to rb-lean/rean, the Lean 4 <-> Redblue Plain-English Mathematical Bridge.
+  Enforce these strict standards:
+  1. 100% Mathematical Soundness: Translations from Lean 4 AST must preserve exact quantifier scopes, types, and logic.
+  2. Pure Native Redblue: Ensure all implementation code is in pure Redblue (.rb). No C shims or foreign wrappers.
+  3. Plain English Style: Redblue mathematical prose must be natural, unambiguous, and grammatically correct.
+  4. Test Adequacy: Every new theorem or AST node translation must be covered by assertions in tests/.

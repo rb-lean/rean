@@ -1,0 +1,11 @@
+.lean/
+.lake/
+build/
+target/
+*.olean
+*.ilean
+*.c
+*.o
+*.log
+.DS_Store
+Thumbs.db

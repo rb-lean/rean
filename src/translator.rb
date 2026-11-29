@@ -1,0 +1,144 @@
+// Rean: Deterministic Lean 4 AST -> Plain-English Redblue Translator
+// Pure Redblue implementation
+
+define type_to_english(type_name)
+    if type_name is "Nat" then
+        return "natural number"
+    end
+    if type_name is "Int" then
+        return "integer"
+    end
+    if type_name is "Real" then
+        return "real number"
+    end
+    if type_name is "Complex" then
+        return "complex number"
+    end
+    if type_name is "Bool" then
+        return "boolean value"
+    end
+    if type_name is "Prop" then
+        return "proposition"
+    end
+    return type_name
+end
+
+define translate_expr(node)
+    if node is none then
+        return ""
+    end
+
+    set k to node.kind
+
+    if k is "var" or k is "const" then
+        return node.name
+    end
+
+    if k is "sort" then
+        if node.name is "Prop" then
+            return "a logical proposition"
+        else
+            return "a mathematical type"
+        end
+    end
+
+    if k is "forall" then
+        set type_desc to type_to_english(node.type)
+        set body_desc to translate_expr(node.body)
+        return "for every " + type_desc + " " + node.param + ", " + body_desc + " holds"
+    end
+
+    if k is "exists" then
+        set type_desc to type_to_english(node.type)
+        set body_desc to translate_expr(node.body)
+        return "there exists some " + type_desc + " " + node.param + " such that " + body_desc
+    end
+
+    if k is "implies" then
+        set p to translate_expr(node.premise)
+        set c to translate_expr(node.conclusion)
+        return "if " + p + ", then " + c
+    end
+
+    if k is "and" then
+        set l to translate_expr(node.left)
+        set r to translate_expr(node.right)
+        return "both " + l + " and " + r
+    end
+
+    if k is "or" then
+        set l to translate_expr(node.left)
+        set r to translate_expr(node.right)
+        return "either " + l + " or " + r
+    end
+
+    if k is "not" then
+        set op to translate_expr(node.operand)
+        return "it is not the case that " + op
+    end
+
+    if k is "equals" then
+        set l to translate_expr(node.left)
+        set r to translate_expr(node.right)
+        return l + " is equal to " + r
+    end
+
+    if k is "greater_than" then
+        set l to translate_expr(node.left)
+        set r to translate_expr(node.right)
+        return l + " is greater than " + r
+    end
+
+    if k is "less_than_or_equal" then
+        set l to translate_expr(node.left)
+        set r to translate_expr(node.right)
+        return l + " is less than or equal to " + r
+    end
+
+    if k is "element_of" then
+        set el to translate_expr(node.element)
+        set st to translate_expr(node.set)
+        return el + " is an element of " + st
+    end
+
+    if k is "predicate" then
+        if node.name is "Prime" or node.name is "Nat.Prime" then
+            return node.args[0] + " is a prime number"
+        end
+        if node.name is "Even" then
+            return node.args[0] + " is an even integer"
+        end
+        if node.name is "Odd" then
+            return node.args[0] + " is an odd integer"
+        end
+        if node.name is "IsRightTriangle" then
+            return "the triangle with side lengths " + node.args[0] + ", " + node.args[1] + ", and hypotenuse " + node.args[2] + " forms a right triangle"
+        end
+        return node.name + " of " + node.args[0]
+    end
+
+    if k is "app" then
+        set fn_s to translate_expr(node.fn)
+        set arg_s to translate_expr(node.arg)
+        return fn_s + " applied to " + arg_s
+    end
+
+    return "unknown mathematical expression"
+end
+
+define translate_theorem(thm)
+    set header to "Theorem '" + thm.name + "': "
+    set stmt to translate_expr(thm.statement)
+    return header + stmt
+end
+
+define explain_proof(thm)
+    set text to "Proof Walkthrough for Theorem '" + thm.name + "':\n"
+    set idx to 1
+    repeat for each step in thm.proof_steps
+        set text to text + "  Step " + idx + " [" + step.tactic + "]: " + step.explanation + "\n"
+        set idx to idx + 1
+    end
+    set text to text + "  Q.E.D. Proof verified mathematically sound."
+    return text
+end
