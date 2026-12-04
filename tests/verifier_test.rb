@@ -1,15 +1,18 @@
 // Tests for Soundness Auditor & Verifier
-import "src/lib.rb" as rean
-import "theorems/euclid_primes.rb" as euclid
 
 test "auditor verifies valid canonical theorem"
+    import Rean as rean
+    import EuclidPrimes as euclid
+
     set thm to euclid.get_theorem()
     set report to rean.audit(thm)
-    
-    expect report.sound to be true
+
+    expect report.sound to be yes
 end
 
 test "auditor rejects empty proof conjecture"
+    import Rean as rean
+
     set bad_thm to {
         kind: "theorem",
         name: "unproven_conjecture",
@@ -18,6 +21,6 @@ test "auditor rejects empty proof conjecture"
         proof_steps: []
     }
     set report to rean.audit(bad_thm)
-    
-    expect report.sound to be false
+
+    expect report.sound to be no
 end

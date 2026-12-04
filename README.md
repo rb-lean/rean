@@ -38,6 +38,7 @@ Redblue is designed to be as readable as plain English (`if count is greater tha
 ```
 rean/
 ├── rb.toml                 # Package manifest
+├── redblue.manifest        # Redblue project manifest
 ├── README.md               # Architecture and documentation
 ├── AGENTS.md               # Standing technical standards for autonomous contributors
 ├── .coderabbit.yaml        # AI-assisted code review gate
@@ -49,12 +50,17 @@ rean/
 ├── theorems/               # Canonical formalized theorems & translations
 │   ├── euclid_primes.rb    # Infinitude of prime numbers
 │   ├── pythagoras.rb       # Pythagorean theorem in Euclidean geometry
-│   ├── cantor.rb           # Cantor's theorem on power set cardinality
-│   └── fundamental_arithmetic.rb # Unique prime factorization
+│   └── sqrt2_irrational.rb # Irrationality of the square root of 2
+├── modules/                # Importable Redblue module mirrors
+│   ├── Rean.rb
+│   ├── EuclidPrimes.rb
+│   ├── Pythagoras.rb
+│   └── Sqrt2Irrational.rb
 └── tests/                  # Verification test suite
     ├── ast_test.rb         # Syntax tree tests
     ├── translator_test.rb  # Plain-English translation tests
     ├── verifier_test.rb    # Soundness verification tests
+    ├── sqrt2_irrational_test.rb # sqrt(2) theorem component tests
     └── run.rb              # Master test runner
 ```
 
@@ -70,13 +76,14 @@ rean/
 - **Rean Plain-English Translation**:
   > *"For every natural number `n`, there exists some natural number `p` such that `p` is a prime number and `p` is greater than `n`."*
 
-### 2. Cantor's Theorem
-- **Lean 4 Source**:
+### 2. Irrationality of the Square Root of 2
+- **Lean 4 / Mathlib Source**:
   ```lean
-  theorem cantor (α : Type u) : ¬ ∃ (f : α → Set α), Function.Surjective f
+  theorem irrational_sqrt_two : Irrational (Real.sqrt 2) := by
+    simpa using Nat.prime_two.irrational_sqrt
   ```
 - **Rean Plain-English Translation**:
-  > *"For any arbitrary type `alpha`, there does not exist any function `f` mapping `alpha` to sets of `alpha` such that `f` is surjective."*
+  > *"Theorem 'irrational_sqrt_two': Real.sqrt 2 is an irrational number"*
 
 ### 3. Pythagorean Theorem
 - **Lean 4 Source**:
@@ -97,20 +104,19 @@ rb run tests/run.rb
 
 ### Translate a Theorem Expression
 ```redblue
-import "src/lib.rb" as rean
+import Rean as rean
 
-set expr to rean.ast.forall("n", "Nat",
-    rean.ast.exists("p", "Nat",
-        rean.ast.and(
-            rean.ast.is_prime("p"),
-            rean.ast.greater_than("p", "n")
-        )
-    )
-)
+set p to rean.make_var("p")
+set n to rean.make_var("n")
+set prime_p to rean.make_predicate("Prime", "p")
+set p_gt_n to rean.make_greater_than(p, n)
+set body to rean.make_and(prime_p, p_gt_n)
+set exists_p to rean.make_exists("p", "Nat", body)
+set forall_n to rean.make_forall("n", "Nat", exists_p)
 
-set plain to rean.translate(expr)
+set plain to rean.translate(forall_n)
 say plain
-// Output: "for every natural number n, there exists some natural number p such that p is a prime number and p is greater than n"
+// Output: "for every natural number n, there exists some natural number p such that both p is a prime number and p is greater than n holds"
 ```
 
 ---

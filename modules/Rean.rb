@@ -100,72 +100,74 @@ module Rean
             give back ""
         end
 
-        set k to node.kind
         set res to "unknown mathematical expression"
 
-        if k is "var" then
+        if node.kind is "var" then
             set res to node.name
         end
-        if k is "const" then
+        if node.kind is "const" then
             set res to node.name
         end
-        if k is "sort" then
+        if node.kind is "sort" then
             if node.name is "Prop" then
                 set res to "a logical proposition"
             else
                 set res to "a mathematical type"
             end
         end
-        if k is "forall" then
-            set type_desc to type_to_english(node.type)
-            set body_desc to translate(node.body)
-            set res to "for every " + type_desc + " " + node.param + ", " + body_desc + " holds"
+        if node.kind is "forall" then
+            set forall_type to type_to_english(node.type)
+            set forall_body to Rean.translate(node.body)
+            set res to "for every " + forall_type + " " + node.param + ", " + forall_body + " holds"
         end
-        if k is "exists" then
-            set type_desc to type_to_english(node.type)
-            set body_desc to translate(node.body)
-            set res to "there exists some " + type_desc + " " + node.param + " such that " + body_desc
+        if node.kind is "exists" then
+            set exists_type to type_to_english(node.type)
+            set exists_body to Rean.translate(node.body)
+            set res to "there exists some " + exists_type + " " + node.param + " such that " + exists_body
         end
-        if k is "implies" then
-            set p to translate(node.premise)
-            set c to translate(node.conclusion)
-            set res to "if " + p + ", then " + c
+        if node.kind is "implies" then
+            set implies_premise to Rean.translate(node.premise)
+            set implies_conclusion to Rean.translate(node.conclusion)
+            set res to "if " + implies_premise + ", then " + implies_conclusion
         end
-        if k is "and" then
-            set l to translate(node.left)
-            set r to translate(node.right)
-            set res to "both " + l + " and " + r
+        if node.kind is "and" then
+            set and_left to Rean.translate(node.left)
+            set and_right to Rean.translate(node.right)
+            set res to "both " + and_left + " and " + and_right
         end
-        if k is "or" then
-            set l to translate(node.left)
-            set r to translate(node.right)
-            set res to "either " + l + " or " + r
+        if node.kind is "or" then
+            set or_left to Rean.translate(node.left)
+            set or_right to Rean.translate(node.right)
+            set res to "either " + or_left + " or " + or_right
         end
-        if k is "not" then
-            set op to translate(node.operand)
-            set res to "it is not the case that " + op
+        if node.kind is "not" then
+            set not_operand to Rean.translate(node.operand)
+            set res to "it is not the case that " + not_operand
         end
-        if k is "equals" then
-            set l to translate(node.left)
-            set r to translate(node.right)
-            set res to l + " is equal to " + r
+        if node.kind is "equals" then
+            set equals_left to Rean.translate(node.left)
+            set equals_right to Rean.translate(node.right)
+            set res to equals_left + " is equal to " + equals_right
         end
-        if k is "greater_than" then
-            set l to translate(node.left)
-            set r to translate(node.right)
-            set res to l + " is greater than " + r
+        if node.kind is "greater_than" then
+            set gt_left to Rean.translate(node.left)
+            set gt_right to Rean.translate(node.right)
+            set res to gt_left + " is greater than " + gt_right
         end
-        if k is "less_than_or_equal" then
-            set l to translate(node.left)
-            set r to translate(node.right)
-            set res to l + " is less than or equal to " + r
+        if node.kind is "less_than_or_equal" then
+            set le_left to Rean.translate(node.left)
+            set le_right to Rean.translate(node.right)
+            set res to le_left + " is less than or equal to " + le_right
         end
-        if k is "predicate" then
+        if node.kind is "predicate" then
             if node.name is "Prime" then
                 set res to node.target + " is a prime number"
             end
             if node.name is "Nat.Prime" then
                 set res to node.target + " is a prime number"
+            end
+            if node.name is "Irrational" then
+                set res to node.target + " is an irrational number"
             end
             if node.name is "Even" then
                 set res to node.target + " is an even integer"
@@ -183,7 +185,7 @@ module Rean
 
     to translate_theorem(thm)
         set header to "Theorem '" + thm.name + "': "
-        set stmt to translate(thm.statement)
+        set stmt to Rean.translate(thm.statement)
         give back header + stmt
     end
 
@@ -191,7 +193,7 @@ module Rean
         set text to "Proof Walkthrough for Theorem '" + thm.name + "':\n"
         set idx to 1
         for each step in thm.proof_steps
-            set text to text + "  Step " + idx + " [" + step.tactic + "]: " + step.explanation + "\n"
+            set text to text + "  Step " + to_text(idx) + " [" + step.tactic + "]: " + step.explanation + "\n"
             set idx to idx + 1
         end
         set text to text + "  Q.E.D. Proof verified mathematically sound."

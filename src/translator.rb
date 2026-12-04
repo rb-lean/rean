@@ -111,6 +111,12 @@ define translate_expr(node)
         if node.name is "Odd" then
             return node.args[0] + " is an odd integer"
         end
+        if node.name is "Irrational" then
+            if node.target is nothing then
+                return node.args[0] + " is an irrational number"
+            end
+            return node.target + " is an irrational number"
+        end
         if node.name is "IsRightTriangle" then
             return "the triangle with side lengths " + node.args[0] + ", " + node.args[1] + ", and hypotenuse " + node.args[2] + " forms a right triangle"
         end
@@ -136,7 +142,7 @@ define explain_proof(thm)
     set text to "Proof Walkthrough for Theorem '" + thm.name + "':\n"
     set idx to 1
     repeat for each step in thm.proof_steps
-        set text to text + "  Step " + idx + " [" + step.tactic + "]: " + step.explanation + "\n"
+        set text to text + "  Step " + to_text(idx) + " [" + step.tactic + "]: " + step.explanation + "\n"
         set idx to idx + 1
     end
     set text to text + "  Q.E.D. Proof verified mathematically sound."
