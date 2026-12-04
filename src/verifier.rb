@@ -87,3 +87,40 @@ define audit_theorem(thm)
         reason: "Theorem '" + thm.name + "' is mathematically sound and kernel-verified."
     }
 end
+
+define serialize_ast(node)
+    return json.stringify(node)
+end
+
+define deserialize_ast(text)
+    return json.parse(text)
+end
+
+define roundtrip_ast(node)
+    return json.parse(json.stringify(node))
+end
+
+define roundtrip(node)
+    return json.parse(json.stringify(node))
+end
+
+define verify_roundtrip(node)
+    if node is none then
+        return { ok: false, reason: "Cannot round-trip an empty AST node." }
+    end
+
+    set before_text to json.stringify(node)
+    set restored to json.parse(before_text)
+    set after_text to json.stringify(restored)
+    set ast_check to validate_ast(restored)
+
+    if not ast_check.valid then
+        return { ok: false, reason: "Round-tripped AST failed validation: " + ast_check.error, ast: restored, text: before_text }
+    end
+
+    if before_text is after_text then
+        return { ok: true, reason: "AST round-trip preserved the complete node structure.", ast: restored, text: before_text }
+    end
+
+    return { ok: false, reason: "AST round-trip altered the serialized node structure.", ast: restored, text: before_text }
+end

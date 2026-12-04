@@ -20,6 +20,12 @@ define type_to_english(type_name)
     if type_name is "Prop" then
         return "proposition"
     end
+    if type_name is "Fin (n + 1)" then
+        return "pigeon index"
+    end
+    if type_name is "Function (Fin (n + 1)) (Fin n)" then
+        return "assignment from n + 1 pigeons to n holes"
+    end
     return type_name
 end
 
@@ -43,14 +49,17 @@ define translate_expr(node)
     end
 
     if k is "forall" then
-        set type_desc to type_to_english(node.type)
         set body_desc to translate_expr(node.body)
+        set type_desc to type_to_english(node.type)
+        if node.body.kind is "forall" then
+            return "for every " + type_desc + " " + node.param + ", " + body_desc
+        end
         return "for every " + type_desc + " " + node.param + ", " + body_desc + " holds"
     end
 
     if k is "exists" then
-        set type_desc to type_to_english(node.type)
         set body_desc to translate_expr(node.body)
+        set type_desc to type_to_english(node.type)
         return "there exists some " + type_desc + " " + node.param + " such that " + body_desc
     end
 

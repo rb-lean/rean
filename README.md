@@ -50,17 +50,20 @@ rean/
 ├── theorems/               # Canonical formalized theorems & translations
 │   ├── euclid_primes.rb    # Infinitude of prime numbers
 │   ├── pythagoras.rb       # Pythagorean theorem in Euclidean geometry
-│   └── sqrt2_irrational.rb # Irrationality of the square root of 2
+│   ├── sqrt2_irrational.rb # Irrationality of the square root of 2
+│   └── pigeonhole.rb       # Finite pigeonhole principle
 ├── modules/                # Importable Redblue module mirrors
 │   ├── Rean.rb
 │   ├── EuclidPrimes.rb
 │   ├── Pythagoras.rb
-│   └── Sqrt2Irrational.rb
+│   ├── Sqrt2Irrational.rb
+│   └── Pigeonhole.rb
 └── tests/                  # Verification test suite
     ├── ast_test.rb         # Syntax tree tests
     ├── translator_test.rb  # Plain-English translation tests
     ├── verifier_test.rb    # Soundness verification tests
     ├── sqrt2_irrational_test.rb # sqrt(2) theorem component tests
+    ├── pigeonhole_test.rb  # Pigeonhole theorem & AST roundtrip tests
     └── run.rb              # Master test runner
 ```
 
@@ -92,6 +95,15 @@ rean/
   ```
 - **Rean Plain-English Translation**:
   > *"Given real numbers `a`, `b`, and `c`, if the triangle with side lengths `a`, `b`, and hypotenuse `c` forms a right triangle, then `a` squared plus `b` squared is equal to `c` squared."*
+
+### 4. Finite Pigeonhole Principle
+- **Lean 4 / Mathlib Source**:
+  ```lean
+  theorem pigeonhole (n : Nat) (f : Fin (n + 1) -> Fin n) :
+      exists a b : Fin (n + 1), a != b and f a = f b
+  ```
+- **Rean Plain-English Translation**:
+  > *"Theorem 'pigeonhole': for every natural number `n`, for every assignment from `n + 1` pigeons to `n` holes `f`, there exists some pigeon index `a` such that there exists some pigeon index `b` such that both it is not the case that `a` is equal to `b` and `f` applied to `a` is equal to `f` applied to `b` holds"*
 
 ---
 

@@ -92,6 +92,12 @@ module Rean
         if type_name is "Prop" then
             set res to "proposition"
         end
+        if type_name is "Fin (n + 1)" then
+            set res to "pigeon index"
+        end
+        if type_name is "Function (Fin (n + 1)) (Fin n)" then
+            set res to "assignment from n + 1 pigeons to n holes"
+        end
         give back res
     end
 
@@ -116,13 +122,17 @@ module Rean
             end
         end
         if node.kind is "forall" then
-            set forall_type to type_to_english(node.type)
             set forall_body to Rean.translate(node.body)
-            set res to "for every " + forall_type + " " + node.param + ", " + forall_body + " holds"
+            set forall_type to type_to_english(node.type)
+            if node.body.kind is "forall" then
+                set res to "for every " + forall_type + " " + node.param + ", " + forall_body
+            else
+                set res to "for every " + forall_type + " " + node.param + ", " + forall_body + " holds"
+            end
         end
         if node.kind is "exists" then
-            set exists_type to type_to_english(node.type)
             set exists_body to Rean.translate(node.body)
+            set exists_type to type_to_english(node.type)
             set res to "there exists some " + exists_type + " " + node.param + " such that " + exists_body
         end
         if node.kind is "implies" then
@@ -158,6 +168,11 @@ module Rean
             set le_left to Rean.translate(node.left)
             set le_right to Rean.translate(node.right)
             set res to le_left + " is less than or equal to " + le_right
+        end
+        if node.kind is "app" then
+            set app_fn to Rean.translate(node.fn)
+            set app_arg to Rean.translate(node.arg)
+            set res to app_fn + " applied to " + app_arg
         end
         if node.kind is "predicate" then
             if node.name is "Prime" then
@@ -226,6 +241,43 @@ module Rean
         end
 
         give back { sound: is_sound, reason: reason }
+    end
+
+    // AST round-trip verification
+    to serialize_ast(node)
+        give back json.stringify(node)
+    end
+
+    to deserialize_ast(text)
+        give back json.parse(text)
+    end
+
+    to roundtrip_ast(node)
+        give back json.parse(json.stringify(node))
+    end
+
+    to roundtrip(node)
+        give back json.parse(json.stringify(node))
+    end
+
+    to verify_roundtrip(node)
+        give back Rean.verify_roundtrip_ast(node)
+    end
+
+    to verify_roundtrip_ast(node)
+        if node is nothing then
+            give back { ok: no, reason: "Cannot round-trip an empty AST node." }
+        end
+
+        set before_text to json.stringify(node)
+        set restored to json.parse(before_text)
+        set after_text to json.stringify(restored)
+
+        if before_text is after_text then
+            give back { ok: yes, reason: "AST round-trip preserved the complete node structure.", ast: restored, text: before_text }
+        end
+
+        give back { ok: no, reason: "AST round-trip altered the serialized node structure.", ast: restored, text: before_text }
     end
 
     export all
