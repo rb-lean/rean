@@ -20,6 +20,12 @@ define type_to_english(type_name)
     if type_name is "Prop" then
         return "proposition"
     end
+    if type_name is "Group" then
+        return "group"
+    end
+    if type_name is "Subgroup G" then
+        return "subgroup of G"
+    end
     if type_name is "Fin (n + 1)" then
         return "pigeon index"
     end
@@ -54,10 +60,14 @@ define translate_expr(node)
     if k is "forall" then
         set body_desc to translate_expr(node.body)
         set type_desc to type_to_english(node.type)
-        if node.body.kind is "forall" then
-            return "for every " + type_desc + " " + node.param + ", " + body_desc
+        set subject to type_desc + " " + node.param
+        if node.type is "Subgroup G" then
+            set subject to "subgroup " + node.param + " of G"
         end
-        return "for every " + type_desc + " " + node.param + ", " + body_desc + " holds"
+        if node.body.kind is "forall" then
+            return "for every " + subject + ", " + body_desc
+        end
+        return "for every " + subject + ", " + body_desc + " holds"
     end
 
     if k is "exists" then

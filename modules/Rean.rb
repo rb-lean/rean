@@ -92,6 +92,12 @@ module Rean
         if type_name is "Prop" then
             set res to "proposition"
         end
+        if type_name is "Group" then
+            set res to "group"
+        end
+        if type_name is "Subgroup G" then
+            set res to "subgroup of G"
+        end
         if type_name is "Fin (n + 1)" then
             set res to "pigeon index"
         end
@@ -127,10 +133,14 @@ module Rean
         if node.kind is "forall" then
             set forall_body to Rean.translate(node.body)
             set forall_type to type_to_english(node.type)
+            set subject to forall_type + " " + node.param
+            if node.type is "Subgroup G" then
+                set subject to "subgroup " + node.param + " of G"
+            end
             if node.body.kind is "forall" then
-                set res to "for every " + forall_type + " " + node.param + ", " + forall_body
+                set res to "for every " + subject + ", " + forall_body
             else
-                set res to "for every " + forall_type + " " + node.param + ", " + forall_body + " holds"
+                set res to "for every " + subject + ", " + forall_body + " holds"
             end
         end
         if node.kind is "exists" then
