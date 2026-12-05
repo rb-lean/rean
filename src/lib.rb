@@ -98,6 +98,9 @@ module Rean
         if type_name is "Function (Fin (n + 1)) (Fin n)" then
             set res to "assignment from n + 1 pigeons to n holes"
         end
+        if type_name is "Function (Fin n) Real" then
+            set res to "real-valued sequence of length n"
+        end
         give back res
     end
 

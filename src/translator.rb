@@ -26,6 +26,9 @@ define type_to_english(type_name)
     if type_name is "Function (Fin (n + 1)) (Fin n)" then
         return "assignment from n + 1 pigeons to n holes"
     end
+    if type_name is "Function (Fin n) Real" then
+        return "real-valued sequence of length n"
+    end
     return type_name
 end
 
