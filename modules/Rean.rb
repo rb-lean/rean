@@ -196,6 +196,18 @@ module Rean
             if node.name is "IsRightTriangle" then
                 set res to "the triangle with side lengths " + node.a + ", " + node.b + ", and hypotenuse " + node.c + " forms a right triangle"
             end
+            if node.name is "Coprime" then
+                set res to node.args[0] + " and " + node.args[1] + " are coprime"
+            end
+            if node.name is "Nat.Coprime" then
+                set res to node.args[0] + " and " + node.args[1] + " are coprime"
+            end
+            if node.name is "ModEq" then
+                set res to node.args[0] + " is congruent to " + node.args[1] + " modulo " + node.args[2]
+            end
+            if node.name is "Nat.ModEq" then
+                set res to node.args[0] + " is congruent to " + node.args[1] + " modulo " + node.args[2]
+            end
         end
 
         give back res

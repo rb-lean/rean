@@ -132,6 +132,12 @@ define translate_expr(node)
         if node.name is "IsRightTriangle" then
             return "the triangle with side lengths " + node.args[0] + ", " + node.args[1] + ", and hypotenuse " + node.args[2] + " forms a right triangle"
         end
+        if node.name is "Coprime" or node.name is "Nat.Coprime" then
+            return node.args[0] + " and " + node.args[1] + " are coprime"
+        end
+        if node.name is "ModEq" or node.name is "Nat.ModEq" then
+            return node.args[0] + " is congruent to " + node.args[1] + " modulo " + node.args[2]
+        end
         return node.name + " of " + node.args[0]
     end
 
