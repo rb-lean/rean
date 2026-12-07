@@ -12,6 +12,7 @@ import ChineseRemainder as crt
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
 import SumOddNumbers as odd
+import FibonacciSum as fib
 
 say "=== Running Rean Test Suite ==="
 
@@ -102,8 +103,17 @@ say rean.explain_proof(odd_thm)
 set odd_roundtrip to odd.verify_roundtrip()
 say "  AST roundtrip: " + odd_roundtrip.reason
 
-// 12. Soundness Audit
-say "[12/13] Auditing mathematical soundness..."
+// 12. Sum of First n Fibonacci Numbers Translation, Proof & AST Roundtrip
+say "[12/14] Testing sum of first n Fibonacci numbers translation..."
+set fib_thm to fib.get_theorem()
+set fib_trans to rean.translate_theorem(fib_thm)
+say "  Translation: " + fib_trans
+say rean.explain_proof(fib_thm)
+set fib_roundtrip to fib.verify_roundtrip()
+say "  AST roundtrip: " + fib_roundtrip.reason
+
+// 13. Soundness Audit
+say "[13/14] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
 set audit_p to rean.audit(p_thm)
 set audit_s to rean.audit(s_thm)
@@ -114,6 +124,7 @@ set audit_r to rean.audit(r_thm)
 set audit_l to rean.audit(l_thm)
 set audit_euler to rean.audit(euler_thm)
 set audit_odd to rean.audit(odd_thm)
+set audit_fib to rean.audit(fib_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -124,9 +135,10 @@ say "  Chinese Remainder audit: " + audit_r.reason
 say "  Lagrange audit: " + audit_l.reason
 say "  Euler totient audit: " + audit_euler.reason
 say "  Sum odd numbers audit: " + audit_odd.reason
+say "  Fibonacci sum audit: " + audit_fib.reason
 
-// 13. Hard assertions: the gate must fail on any regression
-say "[13/13] Running hard assertions..."
+// 14. Hard assertions: the gate must fail on any regression
+say "[14/14] Running hard assertions..."
 
 set euler_audit to rean.audit(euler_thm)
 expect euler_audit.sound to be yes
@@ -196,6 +208,61 @@ expect contains(odd_lean_src, "sumOdd 5 ≠ 24") to be yes
 expect contains(odd_lean_src, "sorry") to be no
 expect contains(odd_lean_src, "admit") to be no
 
+set fib_audit to rean.audit(fib_thm)
+expect fib_audit.sound to be yes
+expect fib_audit.kernel_verified to be no
+expect fib_audit.verification to be "structural"
+expect contains(fib_audit.reason, "fibonacci_sum") to be yes
+
+set fib_stmt to fib_thm.statement
+expect fib_stmt.kind to be "forall"
+expect fib_stmt.param to be "n"
+expect fib_stmt.type to be "Nat"
+expect fib_stmt.body.kind to be "equals"
+expect fib_stmt.body.left.kind to be "sum_range"
+expect fib_stmt.body.left.binder to be "i"
+expect fib_stmt.body.left.domain.name to be "range n"
+expect fib_stmt.body.left.body.name to be "fib i"
+expect fib_stmt.body.right.kind to be "var"
+expect fib_stmt.body.right.name to be "fib (n + 1) - 1"
+
+set fib_def to fib.get_fib_definition()
+expect fib_def.sequence to be "fib"
+expect length(fib_def.equations) to be 3
+expect fib_def.equations[0].left.arg.name to be "0"
+expect fib_def.equations[0].right.name to be "0"
+expect fib_def.equations[1].left.arg.name to be "1"
+expect fib_def.equations[1].right.name to be "1"
+expect fib_def.equations[2].left.arg.name to be "n + 2"
+expect fib_def.equations[2].right.name to be "fib (n + 1) + fib n"
+
+set fib_walk to rean.explain_proof(fib_thm)
+expect contains(fib_walk, "induction n with") to be yes
+expect contains(fib_walk, "fibSum_succ") to be yes
+expect contains(fib_walk, "fibSum_add_one") to be yes
+expect contains(fib_walk, "fib_add_two") to be yes
+expect contains(fib_walk, "fib_add_two_ge_one") to be yes
+expect contains(fib_walk, "fib_pos") to be yes
+expect contains(fib_walk, "omega") to be yes
+expect contains(fib_walk, "Q.E.D.") to be yes
+
+set fib_lean_src to files_read("lean/fibonacci_sum.lean")
+expect contains(fib_lean_src, "def fib : Nat") to be yes
+expect contains(fib_lean_src, "def fibSum") to be yes
+expect contains(fib_lean_src, "theorem fib_add_two") to be yes
+expect contains(fib_lean_src, "theorem fibSum_succ") to be yes
+expect contains(fib_lean_src, "theorem fib_add_two_ge_one") to be yes
+expect contains(fib_lean_src, "theorem fibSum_add_one") to be yes
+expect contains(fib_lean_src, "theorem fibonacci_sum") to be yes
+expect contains(fib_lean_src, "theorem fibonacci_sum_list") to be yes
+expect contains(fib_lean_src, "theorem fibonacci_sum_forall") to be yes
+expect contains(fib_lean_src, "#print axioms fibonacci_sum") to be yes
+expect contains(fib_lean_src, "fibSum 5 = 7") to be yes
+expect contains(fib_lean_src, "fibSum 10 = 88") to be yes
+expect contains(fib_lean_src, "fibSum 5 ≠ 6") to be yes
+expect contains(fib_lean_src, "sorry") to be no
+expect contains(fib_lean_src, "admit") to be no
+
 set nil_report to rean.audit(nothing)
 expect nil_report.sound to be no
 expect nil_report.kernel_verified to be no
@@ -235,6 +302,7 @@ expect audit_r.sound to be yes
 expect audit_l.sound to be yes
 expect audit_euler.sound to be yes
 expect audit_odd.sound to be yes
+expect audit_fib.sound to be yes
 
 expect h_roundtrip.ok to be yes
 expect b_roundtrip.ok to be yes
@@ -243,9 +311,11 @@ expect r_roundtrip.ok to be yes
 expect l_roundtrip.ok to be yes
 expect euler_roundtrip.ok to be yes
 expect odd_roundtrip.ok to be yes
+expect fib_roundtrip.ok to be yes
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(odd_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(fib_thm.statement).ok to be yes
 
 say "=== All Rean Tests Passed Cleanly (Mathematical Soundness Verified) ==="
