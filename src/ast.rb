@@ -65,6 +65,14 @@ to make_predicate(name, args)
     give back { kind: "predicate", name: name, args: args }
 end
 
+to make_sum_range(binder, domain, body)
+    give back { kind: "sum_range", binder: binder, domain: domain, body: body }
+end
+
+to make_pow(base, exponent)
+    give back { kind: "pow", base: base, exponent: exponent }
+end
+
 to make_theorem(name, params, statement, proof_steps)
     give back {
         kind: "theorem",

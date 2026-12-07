@@ -249,6 +249,30 @@ to translate_expr_depth(node, depth)
         give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
     end
 
+    if k is "sum_range" then
+        set dom to translate_expr_depth(node.domain, depth + 1)
+        set body to translate_expr_depth(node.body, depth + 1)
+        give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+    end
+
+    if k is "pow" then
+        set pow_base to translate_expr_depth(node.base, depth + 1)
+        set pow_exp to translate_expr_depth(node.exponent, depth + 1)
+        if node.exponent is not nothing then
+            if is_record(node.exponent) then
+                if node.exponent.kind is "const" or node.exponent.kind is "var" then
+                    if node.exponent.name is "2" then
+                        give back pow_base + " squared"
+                    end
+                    if node.exponent.name is "3" then
+                        give back pow_base + " cubed"
+                    end
+                end
+            end
+        end
+        give back pow_base + " raised to the power " + pow_exp
+    end
+
     give back "unknown mathematical expression"
 end
 

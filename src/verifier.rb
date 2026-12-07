@@ -57,6 +57,9 @@ to is_valid_kind(kind)
     if kind is "totient" or kind is "divisors" or kind is "divisor_sum" then
         give back yes
     end
+    if kind is "sum_range" or kind is "pow" then
+        give back yes
+    end
     give back no
 end
 
@@ -167,6 +170,25 @@ to validate_ast(node)
             end
             set stack to push(stack, { node: current.domain, depth: depth + 1 })
             set stack to push(stack, { node: current.body, depth: depth + 1 })
+        end
+
+        if k is "sum_range" then
+            if not _is_nonempty_text(current.binder) then
+                give back { valid: no, error: "Malformed sum_range node: missing binder" }
+            end
+            if current.domain is nothing or current.body is nothing then
+                give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
+            end
+            set stack to push(stack, { node: current.domain, depth: depth + 1 })
+            set stack to push(stack, { node: current.body, depth: depth + 1 })
+        end
+
+        if k is "pow" then
+            if current.base is nothing or current.exponent is nothing then
+                give back { valid: no, error: "Malformed pow node: missing base or exponent" }
+            end
+            set stack to push(stack, { node: current.base, depth: depth + 1 })
+            set stack to push(stack, { node: current.exponent, depth: depth + 1 })
         end
 
         if k is "predicate" then

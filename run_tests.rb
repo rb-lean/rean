@@ -11,35 +11,36 @@ import CauchySchwarz as cauchy
 import ChineseRemainder as crt
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
+import SumOddNumbers as odd
 
 say "=== Running Rean Test Suite ==="
 
 // 1. Version and Info
-say "[1/12] Checking Rean library version..."
+say "[1/13] Checking Rean library version..."
 set v to rean.version()
 say "  Rean version: " + v
 
 // 2. Euclid Theorem Translation
-say "[2/12] Testing Euclid Theorem translation..."
+say "[2/13] Testing Euclid Theorem translation..."
 set e_thm to euclid.get_theorem()
 set e_trans to rean.translate_theorem(e_thm)
 say "  Translation: " + e_trans
 
 // 3. Pythagoras Theorem Translation
-say "[3/12] Testing Pythagorean Theorem translation..."
+say "[3/13] Testing Pythagorean Theorem translation..."
 set p_thm to pyth.get_theorem()
 set p_trans to rean.translate_theorem(p_thm)
 say "  Translation: " + p_trans
 
 // 4. Irrationality of sqrt(2) Translation & Proof Walkthrough
-say "[4/12] Testing irrationality of sqrt(2) translation..."
+say "[4/13] Testing irrationality of sqrt(2) translation..."
 set s_thm to sqrt2.get_theorem()
 set s_trans to rean.translate_theorem(s_thm)
 say "  Translation: " + s_trans
 say rean.explain_proof(s_thm)
 
 // 5. Finite Pigeonhole Principle Translation, Proof & AST Roundtrip
-say "[5/12] Testing finite pigeonhole principle translation..."
+say "[5/13] Testing finite pigeonhole principle translation..."
 set h_thm to pigeon.get_theorem()
 set h_trans to rean.translate_theorem(h_thm)
 say "  Translation: " + h_trans
@@ -48,7 +49,7 @@ set h_roundtrip to pigeon.verify_roundtrip()
 say "  AST roundtrip: " + h_roundtrip.reason
 
 // 6. Binomial Expansion Identity Translation, Proof & AST Roundtrip
-say "[6/12] Testing binomial expansion identity translation..."
+say "[6/13] Testing binomial expansion identity translation..."
 set b_thm to binomial.get_theorem()
 set b_trans to rean.translate_theorem(b_thm)
 say "  Translation: " + b_trans
@@ -57,7 +58,7 @@ set b_roundtrip to binomial.verify_roundtrip()
 say "  AST roundtrip: " + b_roundtrip.reason
 
 // 7. Cauchy-Schwarz Inequality Translation, Proof & AST Roundtrip
-say "[7/12] Testing Cauchy-Schwarz inequality translation..."
+say "[7/13] Testing Cauchy-Schwarz inequality translation..."
 set c_thm to cauchy.get_theorem()
 set c_trans to rean.translate_theorem(c_thm)
 say "  Translation: " + c_trans
@@ -66,7 +67,7 @@ set c_roundtrip to cauchy.verify_roundtrip()
 say "  AST roundtrip: " + c_roundtrip.reason
 
 // 8. Chinese Remainder Theorem Translation, Proof & AST Roundtrip
-say "[8/12] Testing Chinese Remainder Theorem translation..."
+say "[8/13] Testing Chinese Remainder Theorem translation..."
 set r_thm to crt.get_theorem()
 set r_trans to rean.translate_theorem(r_thm)
 say "  Translation: " + r_trans
@@ -75,7 +76,7 @@ set r_roundtrip to crt.verify_roundtrip()
 say "  AST roundtrip: " + r_roundtrip.reason
 
 // 9. Lagrange Subgroup Index Theorem Translation, Proof & AST Roundtrip
-say "[9/12] Testing Lagrange subgroup index theorem translation..."
+say "[9/13] Testing Lagrange subgroup index theorem translation..."
 set l_thm to lagrange.get_theorem()
 set l_trans to rean.translate_theorem(l_thm)
 say "  Translation: " + l_trans
@@ -84,7 +85,7 @@ set l_roundtrip to lagrange.verify_roundtrip()
 say "  AST roundtrip: " + l_roundtrip.reason
 
 // 10. Euler Totient Divisor Sum Identity Translation, Proof & AST Roundtrip
-say "[10/12] Testing Euler totient divisor sum identity translation..."
+say "[10/13] Testing Euler totient divisor sum identity translation..."
 set euler_thm to euler.get_theorem()
 set euler_trans to rean.translate_theorem(euler_thm)
 say "  Translation: " + euler_trans
@@ -92,8 +93,17 @@ say rean.explain_proof(euler_thm)
 set euler_roundtrip to euler.verify_roundtrip()
 say "  AST roundtrip: " + euler_roundtrip.reason
 
-// 11. Soundness Audit
-say "[11/12] Auditing mathematical soundness..."
+// 11. Sum of First n Odd Numbers Translation, Proof & AST Roundtrip
+say "[11/13] Testing sum of first n odd numbers translation..."
+set odd_thm to odd.get_theorem()
+set odd_trans to rean.translate_theorem(odd_thm)
+say "  Translation: " + odd_trans
+say rean.explain_proof(odd_thm)
+set odd_roundtrip to odd.verify_roundtrip()
+say "  AST roundtrip: " + odd_roundtrip.reason
+
+// 12. Soundness Audit
+say "[12/13] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
 set audit_p to rean.audit(p_thm)
 set audit_s to rean.audit(s_thm)
@@ -103,6 +113,7 @@ set audit_c to rean.audit(c_thm)
 set audit_r to rean.audit(r_thm)
 set audit_l to rean.audit(l_thm)
 set audit_euler to rean.audit(euler_thm)
+set audit_odd to rean.audit(odd_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -112,9 +123,10 @@ say "  Cauchy-Schwarz audit: " + audit_c.reason
 say "  Chinese Remainder audit: " + audit_r.reason
 say "  Lagrange audit: " + audit_l.reason
 say "  Euler totient audit: " + audit_euler.reason
+say "  Sum odd numbers audit: " + audit_odd.reason
 
-// 12. Hard assertions: the gate must fail on any regression
-say "[12/12] Running hard assertions..."
+// 13. Hard assertions: the gate must fail on any regression
+say "[13/13] Running hard assertions..."
 
 set euler_audit to rean.audit(euler_thm)
 expect euler_audit.sound to be yes
@@ -145,6 +157,44 @@ expect contains(euler_walk, "pairOf") to be yes
 expect contains(euler_walk, "indexOf") to be yes
 expect contains(euler_walk, "Finset.sum_bij") to be no
 expect contains(euler_walk, "Q.E.D.") to be yes
+
+set odd_audit to rean.audit(odd_thm)
+expect odd_audit.sound to be yes
+expect odd_audit.kernel_verified to be no
+expect odd_audit.verification to be "structural"
+expect contains(odd_audit.reason, "sum_odd_numbers") to be yes
+
+set odd_stmt to odd_thm.statement
+expect odd_stmt.kind to be "forall"
+expect odd_stmt.param to be "n"
+expect odd_stmt.type to be "Nat"
+expect odd_stmt.body.kind to be "equals"
+expect odd_stmt.body.left.kind to be "sum_range"
+expect odd_stmt.body.left.binder to be "i"
+expect odd_stmt.body.left.domain.name to be "range n"
+expect odd_stmt.body.left.body.name to be "2 * i + 1"
+expect odd_stmt.body.right.kind to be "pow"
+expect odd_stmt.body.right.base.name to be "n"
+expect odd_stmt.body.right.exponent.name to be "2"
+
+set odd_walk to rean.explain_proof(odd_thm)
+expect contains(odd_walk, "induction n with") to be yes
+expect contains(odd_walk, "sumOdd_succ") to be yes
+expect contains(odd_walk, "Nat.pow_two") to be yes
+expect contains(odd_walk, "square_succ") to be yes
+expect contains(odd_walk, "ac_rfl") to be yes
+expect contains(odd_walk, "Q.E.D.") to be yes
+
+set odd_lean_src to files_read("lean/sum_odd_numbers.lean")
+expect contains(odd_lean_src, "theorem sum_odd_numbers") to be yes
+expect contains(odd_lean_src, "theorem sum_odd_numbers_list") to be yes
+expect contains(odd_lean_src, "theorem sum_odd_numbers_forall") to be yes
+expect contains(odd_lean_src, "#print axioms sum_odd_numbers") to be yes
+expect contains(odd_lean_src, "sumOdd 5 = 25") to be yes
+expect contains(odd_lean_src, "sumOdd 10 = 100") to be yes
+expect contains(odd_lean_src, "sumOdd 5 ≠ 24") to be yes
+expect contains(odd_lean_src, "sorry") to be no
+expect contains(odd_lean_src, "admit") to be no
 
 set nil_report to rean.audit(nothing)
 expect nil_report.sound to be no
@@ -184,6 +234,7 @@ expect audit_c.sound to be yes
 expect audit_r.sound to be yes
 expect audit_l.sound to be yes
 expect audit_euler.sound to be yes
+expect audit_odd.sound to be yes
 
 expect h_roundtrip.ok to be yes
 expect b_roundtrip.ok to be yes
@@ -191,8 +242,10 @@ expect c_roundtrip.ok to be yes
 expect r_roundtrip.ok to be yes
 expect l_roundtrip.ok to be yes
 expect euler_roundtrip.ok to be yes
+expect odd_roundtrip.ok to be yes
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(odd_thm.statement).ok to be yes
 
 say "=== All Rean Tests Passed Cleanly (Mathematical Soundness Verified) ==="

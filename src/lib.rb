@@ -79,6 +79,14 @@ module Rean
         give back { kind: "divisor_sum", binder: binder, domain: domain, body: body }
     end
 
+    to make_sum_range(binder, domain, body)
+        give back { kind: "sum_range", binder: binder, domain: domain, body: body }
+    end
+
+    to make_pow(base, exponent)
+        give back { kind: "pow", base: base, exponent: exponent }
+    end
+
     to make_theorem(name, params, statement, proof_steps)
         give back { kind: "theorem", name: name, params: params, statement: statement, proof_steps: proof_steps }
     end
@@ -354,6 +362,28 @@ module Rean
             set body to Rean.translate_depth(node.body, depth + 1)
             set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
         end
+        if node.kind is "sum_range" then
+            set dom to Rean.translate_depth(node.domain, depth + 1)
+            set body to Rean.translate_depth(node.body, depth + 1)
+            set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+        end
+        if node.kind is "pow" then
+            set pow_base to Rean.translate_depth(node.base, depth + 1)
+            set pow_exp to Rean.translate_depth(node.exponent, depth + 1)
+            set res to pow_base + " raised to the power " + pow_exp
+            if node.exponent is not nothing then
+                if is_record(node.exponent) then
+                    if node.exponent.kind is "const" or node.exponent.kind is "var" then
+                        if node.exponent.name is "2" then
+                            set res to pow_base + " squared"
+                        end
+                        if node.exponent.name is "3" then
+                            set res to pow_base + " cubed"
+                        end
+                    end
+                end
+            end
+        end
 
         give back res
     end
@@ -413,6 +443,9 @@ module Rean
             give back yes
         end
         if kind is "totient" or kind is "divisors" or kind is "divisor_sum" then
+            give back yes
+        end
+        if kind is "sum_range" or kind is "pow" then
             give back yes
         end
         give back no
@@ -525,6 +558,25 @@ module Rean
                 end
                 set stack to push(stack, { node: current.domain, depth: depth + 1 })
                 set stack to push(stack, { node: current.body, depth: depth + 1 })
+            end
+
+            if k is "sum_range" then
+                if not _is_nonempty_text(current.binder) then
+                    give back { valid: no, error: "Malformed sum_range node: missing binder" }
+                end
+                if current.domain is nothing or current.body is nothing then
+                    give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
+                end
+                set stack to push(stack, { node: current.domain, depth: depth + 1 })
+                set stack to push(stack, { node: current.body, depth: depth + 1 })
+            end
+
+            if k is "pow" then
+                if current.base is nothing or current.exponent is nothing then
+                    give back { valid: no, error: "Malformed pow node: missing base or exponent" }
+                end
+                set stack to push(stack, { node: current.base, depth: depth + 1 })
+                set stack to push(stack, { node: current.exponent, depth: depth + 1 })
             end
 
             if k is "predicate" then
