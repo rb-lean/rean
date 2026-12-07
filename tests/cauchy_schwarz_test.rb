@@ -50,7 +50,8 @@ test "cauchy schwarz theorem passes the soundness audit"
 
     expect report.sound to be yes
     expect contains(report.reason, "cauchy_schwarz") to be yes
-    expect contains(report.reason, "kernel-verified") to be yes
+    expect report.kernel_verified to be no
+    expect contains(report.reason, "structural") to be yes
 end
 
 test "cauchy schwarz proof walkthrough follows the finite-sum lemma"

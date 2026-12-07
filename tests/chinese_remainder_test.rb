@@ -75,7 +75,8 @@ test "chinese remainder theorem passes the soundness audit"
 
     expect report.sound to be yes
     expect contains(report.reason, "chinese_remainder") to be yes
-    expect contains(report.reason, "kernel-verified") to be yes
+    expect report.kernel_verified to be no
+    expect contains(report.reason, "structural") to be yes
 end
 
 test "chinese remainder proof walkthrough follows the Mathlib construction"

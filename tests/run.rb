@@ -10,35 +10,36 @@ import BinomialTheorem as binomial
 import CauchySchwarz as cauchy
 import ChineseRemainder as crt
 import LagrangeTheorem as lagrange
+import EulerTotient as euler
 
 say "=== Running Rean Test Suite ==="
 
 // 1. Version and Info
-say "[1/10] Checking Rean library version..."
+say "[1/12] Checking Rean library version..."
 set v to rean.version()
 say "  Rean version: " + v
 
 // 2. Euclid Theorem Translation
-say "[2/10] Testing Euclid Theorem translation..."
+say "[2/12] Testing Euclid Theorem translation..."
 set e_thm to euclid.get_theorem()
 set e_trans to rean.translate_theorem(e_thm)
 say "  Translation: " + e_trans
 
 // 3. Pythagoras Theorem Translation
-say "[3/10] Testing Pythagorean Theorem translation..."
+say "[3/12] Testing Pythagorean Theorem translation..."
 set p_thm to pyth.get_theorem()
 set p_trans to rean.translate_theorem(p_thm)
 say "  Translation: " + p_trans
 
 // 4. Irrationality of sqrt(2) Translation & Proof Walkthrough
-say "[4/10] Testing irrationality of sqrt(2) translation..."
+say "[4/12] Testing irrationality of sqrt(2) translation..."
 set s_thm to sqrt2.get_theorem()
 set s_trans to rean.translate_theorem(s_thm)
 say "  Translation: " + s_trans
 say rean.explain_proof(s_thm)
 
 // 5. Finite Pigeonhole Principle Translation, Proof & AST Roundtrip
-say "[5/10] Testing finite pigeonhole principle translation..."
+say "[5/12] Testing finite pigeonhole principle translation..."
 set h_thm to pigeon.get_theorem()
 set h_trans to rean.translate_theorem(h_thm)
 say "  Translation: " + h_trans
@@ -47,7 +48,7 @@ set h_roundtrip to pigeon.verify_roundtrip()
 say "  AST roundtrip: " + h_roundtrip.reason
 
 // 6. Binomial Expansion Identity Translation, Proof & AST Roundtrip
-say "[6/10] Testing binomial expansion identity translation..."
+say "[6/12] Testing binomial expansion identity translation..."
 set b_thm to binomial.get_theorem()
 set b_trans to rean.translate_theorem(b_thm)
 say "  Translation: " + b_trans
@@ -56,7 +57,7 @@ set b_roundtrip to binomial.verify_roundtrip()
 say "  AST roundtrip: " + b_roundtrip.reason
 
 // 7. Cauchy-Schwarz Inequality Translation, Proof & AST Roundtrip
-say "[7/10] Testing Cauchy-Schwarz inequality translation..."
+say "[7/12] Testing Cauchy-Schwarz inequality translation..."
 set c_thm to cauchy.get_theorem()
 set c_trans to rean.translate_theorem(c_thm)
 say "  Translation: " + c_trans
@@ -65,7 +66,7 @@ set c_roundtrip to cauchy.verify_roundtrip()
 say "  AST roundtrip: " + c_roundtrip.reason
 
 // 8. Chinese Remainder Theorem Translation, Proof & AST Roundtrip
-say "[8/10] Testing Chinese Remainder Theorem translation..."
+say "[8/12] Testing Chinese Remainder Theorem translation..."
 set r_thm to crt.get_theorem()
 set r_trans to rean.translate_theorem(r_thm)
 say "  Translation: " + r_trans
@@ -74,7 +75,7 @@ set r_roundtrip to crt.verify_roundtrip()
 say "  AST roundtrip: " + r_roundtrip.reason
 
 // 9. Lagrange Subgroup Index Theorem Translation, Proof & AST Roundtrip
-say "[9/10] Testing Lagrange subgroup index theorem translation..."
+say "[9/12] Testing Lagrange subgroup index theorem translation..."
 set l_thm to lagrange.get_theorem()
 set l_trans to rean.translate_theorem(l_thm)
 say "  Translation: " + l_trans
@@ -82,8 +83,17 @@ say rean.explain_proof(l_thm)
 set l_roundtrip to lagrange.verify_roundtrip()
 say "  AST roundtrip: " + l_roundtrip.reason
 
-// 10. Soundness Audit
-say "[10/10] Auditing mathematical soundness..."
+// 10. Euler Totient Divisor Sum Identity Translation, Proof & AST Roundtrip
+say "[10/12] Testing Euler totient divisor sum identity translation..."
+set euler_thm to euler.get_theorem()
+set euler_trans to rean.translate_theorem(euler_thm)
+say "  Translation: " + euler_trans
+say rean.explain_proof(euler_thm)
+set euler_roundtrip to euler.verify_roundtrip()
+say "  AST roundtrip: " + euler_roundtrip.reason
+
+// 11. Soundness Audit
+say "[11/12] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
 set audit_p to rean.audit(p_thm)
 set audit_s to rean.audit(s_thm)
@@ -92,6 +102,7 @@ set audit_b to rean.audit(b_thm)
 set audit_c to rean.audit(c_thm)
 set audit_r to rean.audit(r_thm)
 set audit_l to rean.audit(l_thm)
+set audit_euler to rean.audit(euler_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -100,5 +111,88 @@ say "  Binomial audit: " + audit_b.reason
 say "  Cauchy-Schwarz audit: " + audit_c.reason
 say "  Chinese Remainder audit: " + audit_r.reason
 say "  Lagrange audit: " + audit_l.reason
+say "  Euler totient audit: " + audit_euler.reason
+
+// 12. Hard assertions: the gate must fail on any regression
+say "[12/12] Running hard assertions..."
+
+set euler_audit to rean.audit(euler_thm)
+expect euler_audit.sound to be yes
+expect euler_audit.kernel_verified to be no
+expect euler_audit.verification to be "structural"
+expect contains(euler_audit.reason, "euler_totient") to be yes
+expect contains(euler_audit.reason, "structural") to be yes
+expect contains(euler_audit.reason, "kernel-verified") to be no
+
+set euler_stmt to euler_thm.statement
+expect euler_stmt.kind to be "forall"
+expect euler_stmt.param to be "n"
+expect euler_stmt.body.kind to be "implies"
+expect euler_stmt.body.premise.kind to be "greater_than"
+expect euler_stmt.body.premise.right.kind to be "const"
+expect euler_stmt.body.premise.right.name to be "0"
+expect euler_stmt.body.conclusion.left.kind to be "divisor_sum"
+expect euler_stmt.body.conclusion.left.binder to be "d"
+expect euler_stmt.body.conclusion.left.domain.kind to be "app"
+expect euler_stmt.body.conclusion.left.domain.fn.name to be "Nat.divisors"
+expect euler_stmt.body.conclusion.left.body.kind to be "app"
+expect euler_stmt.body.conclusion.left.body.fn.name to be "Nat.totient"
+
+set euler_walk to rean.explain_proof(euler_thm)
+expect contains(euler_walk, "pairs_length") to be yes
+expect contains(euler_walk, "pairs_length_eq") to be yes
+expect contains(euler_walk, "pairOf") to be yes
+expect contains(euler_walk, "indexOf") to be yes
+expect contains(euler_walk, "Finset.sum_bij") to be no
+expect contains(euler_walk, "Q.E.D.") to be yes
+
+set nil_report to rean.audit(nothing)
+expect nil_report.sound to be no
+expect nil_report.kernel_verified to be no
+
+set bad_json to rean.deserialize_ast("{not json")
+expect bad_json.kind to be "error"
+expect bad_json.ok to be no
+set empty_json to rean.deserialize_ast("")
+expect empty_json.kind to be "error"
+set unicode_json to rean.deserialize_ast("{\"name\":\"héllo\"}")
+expect unicode_json.name to be "héllo"
+
+set bad_var to rean.validate_ast({ kind: "var" })
+expect bad_var.valid to be no
+set bad_kind to rean.validate_ast({ kind: "bogus" })
+expect bad_kind.valid to be no
+
+set sorry_thm to { kind: "theorem", name: "bad_theorem", params: [], statement: euler_stmt, proof_steps: [ { kind: "tactic_step", tactic: "sorry", explanation: "pretend" } ] }
+expect rean.audit(sorry_thm).sound to be no
+
+set lean_src to files_read("lean/euler_totient.lean")
+expect contains(lean_src, "theorem euler_totient") to be yes
+expect contains(lean_src, "#print axioms euler_totient") to be yes
+expect contains(lean_src, "Nat.divisorSum Nat.totient 1 = 1") to be yes
+expect contains(lean_src, "Nat.divisorSum Nat.totient 12 = 12") to be yes
+expect contains(lean_src, "Nat.divisorSum Nat.totient 7 = 7") to be yes
+expect contains(lean_src, "Nat.divisorSum Nat.totient 6 ≠ 5") to be yes
+expect contains(lean_src, "sorry") to be no
+
+expect audit_e.sound to be yes
+expect audit_p.sound to be yes
+expect audit_s.sound to be yes
+expect audit_h.sound to be yes
+expect audit_b.sound to be yes
+expect audit_c.sound to be yes
+expect audit_r.sound to be yes
+expect audit_l.sound to be yes
+expect audit_euler.sound to be yes
+
+expect h_roundtrip.ok to be yes
+expect b_roundtrip.ok to be yes
+expect c_roundtrip.ok to be yes
+expect r_roundtrip.ok to be yes
+expect l_roundtrip.ok to be yes
+expect euler_roundtrip.ok to be yes
+expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
 
 say "=== All Rean Tests Passed Cleanly (Mathematical Soundness Verified) ==="

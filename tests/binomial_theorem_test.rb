@@ -51,7 +51,8 @@ test "binomial theorem passes the soundness audit"
 
     expect report.sound to be yes
     expect contains(report.reason, "binomial_theorem") to be yes
-    expect contains(report.reason, "kernel-verified") to be yes
+    expect report.kernel_verified to be no
+    expect contains(report.reason, "structural") to be yes
 end
 
 test "binomial proof walkthrough follows the inductive expansion"

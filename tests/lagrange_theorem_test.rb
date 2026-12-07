@@ -44,7 +44,8 @@ test "lagrange theorem passes the soundness audit"
 
     expect report.sound to be yes
     expect contains(report.reason, "lagrange_theorem") to be yes
-    expect contains(report.reason, "kernel-verified") to be yes
+    expect report.kernel_verified to be no
+    expect contains(report.reason, "structural") to be yes
 end
 
 test "lagrange proof walkthrough follows the coset partition argument"

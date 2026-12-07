@@ -28,7 +28,8 @@ test "sqrt2 theorem passes the soundness audit"
 
     expect report.sound to be yes
     expect contains(report.reason, "irrational_sqrt_two") to be yes
-    expect contains(report.reason, "kernel-verified") to be yes
+    expect report.kernel_verified to be no
+    expect contains(report.reason, "structural") to be yes
 end
 
 test "sqrt2 proof walkthrough mirrors the Mathlib reduction"
