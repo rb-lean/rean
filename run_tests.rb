@@ -14,6 +14,7 @@ import ChineseRemainderTheorem as crt_thm
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
 import SumOddNumbers as odd
+import NicomachusSumCubes as nicomachus
 import FibonacciSum as fib
 import GcdFibonacci as gcd_fib
 import LegendreFormula as legendre
@@ -297,6 +298,38 @@ say rean.explain_proof(odd_thm)
 set odd_roundtrip to odd.verify_roundtrip()
 say "  AST roundtrip: " + odd_roundtrip.reason
 
+// 11b. Nicomachus's Theorem (Sum of Cubes) Translation, Proof & AST Roundtrip
+say "[11b/16] Testing Nicomachus's sum-of-cubes theorem..."
+set nicomachus_thm to nicomachus.get_theorem()
+set nicomachus_trans to rean.translate_theorem(nicomachus_thm)
+say "  Translation: " + nicomachus_trans
+expect nicomachus_trans to be "Theorem 'nicomachus_sum_cubes': for every natural number n, the sum over i in range n of i cubed is equal to the square of (the sum over i in range n of i) holds"
+expect contains(nicomachus_trans, "the sum over i in range n of i squared") to be no
+say rean.explain_proof(nicomachus_thm)
+set nicomachus_roundtrip to nicomachus.verify_roundtrip()
+say "  AST roundtrip: " + nicomachus_roundtrip.reason
+expect nicomachus_roundtrip.ok to be yes
+expect nicomachus.get_statement().kind to be "forall"
+expect nicomachus.get_cube_sum().kind to be "sum_range"
+expect nicomachus.get_cube_sum().body.kind to be "pow"
+expect nicomachus.get_cube_sum().body.exponent.name to be "3"
+expect nicomachus.get_tri_sum().body.name to be "i"
+set nicomachus_closed_form to nicomachus.get_closed_form()
+expect nicomachus_closed_form.right.right.kind to be "sub"
+expect nicomachus_closed_form.right.right.left.name to be "n"
+expect nicomachus_closed_form.right.right.right.name to be "1"
+set nicomachus_closed_text to rean.translate(nicomachus_closed_form)
+expect nicomachus_closed_text to be "2 multiplied by the sum over i in range n of i is equal to n multiplied by (n minus 1)"
+expect contains(nicomachus_closed_text, "n multiplied by n minus 1") to be no
+set nicomachus_sub_check to rean.validate_ast({ kind: "sub", left: { kind: "var", name: "n" }, right: { kind: "const", name: "1" } })
+expect nicomachus_sub_check.valid to be yes
+set nicomachus_bad_sub to rean.validate_ast({ kind: "sub", left: { kind: "var", name: "n" } })
+expect nicomachus_bad_sub.valid to be no
+set nicomachus_lemmas to nicomachus.get_lemmas()
+expect length(nicomachus_lemmas) to be 5
+expect contains(nicomachus_lemmas[2].tactic, "double_triSum_succ") to be yes
+expect contains(nicomachus_lemmas[4].tactic, "nicomachus_step") to be yes
+
 // 12. Sum of First n Fibonacci Numbers Translation, Proof & AST Roundtrip
 say "[12/15] Testing sum of first n Fibonacci numbers translation..."
 set fib_thm to fib.get_theorem()
@@ -480,6 +513,7 @@ set audit_crt_thm_unique to rean.audit(crt_thm_uniqueness)
 set audit_l to rean.audit(l_thm)
 set audit_euler to rean.audit(euler_thm)
 set audit_odd to rean.audit(odd_thm)
+set audit_nicomachus to rean.audit(nicomachus_thm)
 set audit_fib to rean.audit(fib_thm)
 set audit_gcd_fib to rean.audit(gcd_fib_thm)
 set audit_legendre to rean.audit(legendre_thm)
@@ -498,6 +532,7 @@ say "  Chinese Remainder uniqueness audit: " + audit_crt_thm_unique.reason
 say "  Lagrange audit: " + audit_l.reason
 say "  Euler totient audit: " + audit_euler.reason
 say "  Sum odd numbers audit: " + audit_odd.reason
+say "  Nicomachus sum of cubes audit: " + audit_nicomachus.reason
 say "  Fibonacci sum audit: " + audit_fib.reason
 say "  GCD of Fibonacci numbers audit: " + audit_gcd_fib.reason
 say "  Legendre formula audit: " + audit_legendre.reason
@@ -575,6 +610,102 @@ expect contains(odd_lean_src, "sumOdd 10 = 100") to be yes
 expect contains(odd_lean_src, "sumOdd 5 ≠ 24") to be yes
 expect contains(odd_lean_src, "sorry") to be no
 expect contains(odd_lean_src, "admit") to be no
+
+set nicomachus_audit to rean.audit(nicomachus_thm)
+expect nicomachus_audit.sound to be yes
+expect nicomachus_audit.kernel_verified to be no
+expect nicomachus_audit.verification to be "structural"
+expect contains(nicomachus_audit.reason, "nicomachus_sum_cubes") to be yes
+
+set nicomachus_stmt to nicomachus_thm.statement
+expect nicomachus_stmt.kind to be "forall"
+expect nicomachus_stmt.param to be "n"
+expect nicomachus_stmt.type to be "Nat"
+expect nicomachus_stmt.body.kind to be "equals"
+expect nicomachus_stmt.body.left.kind to be "sum_range"
+expect nicomachus_stmt.body.left.binder to be "i"
+expect nicomachus_stmt.body.left.domain.name to be "range n"
+expect nicomachus_stmt.body.left.body.kind to be "pow"
+expect nicomachus_stmt.body.left.body.base.name to be "i"
+expect nicomachus_stmt.body.left.body.exponent.name to be "3"
+expect nicomachus_stmt.body.right.kind to be "pow"
+expect nicomachus_stmt.body.right.base.kind to be "sum_range"
+expect nicomachus_stmt.body.right.base.binder to be "i"
+expect nicomachus_stmt.body.right.base.domain.name to be "range n"
+expect nicomachus_stmt.body.right.base.body.name to be "i"
+expect nicomachus_stmt.body.right.exponent.name to be "2"
+expect rean.validate_ast(nicomachus_stmt).valid to be yes
+
+set nicomachus_walk to rean.explain_proof(nicomachus_thm)
+expect contains(nicomachus_walk, "induction n with") to be yes
+expect contains(nicomachus_walk, "cubeSum_succ") to be yes
+expect contains(nicomachus_walk, "triSum_succ") to be yes
+expect contains(nicomachus_walk, "double_triSum") to be yes
+expect contains(nicomachus_walk, "nicomachus_step") to be yes
+expect contains(nicomachus_walk, "grind") to be yes
+expect contains(nicomachus_walk, "Q.E.D.") to be yes
+
+set nicomachus_lean_src to files_read("lean/nicomachus_sum_cubes.lean")
+expect contains(nicomachus_lean_src, "def triSum") to be yes
+expect contains(nicomachus_lean_src, "def cubeSum") to be yes
+expect contains(nicomachus_lean_src, "theorem triSum_succ") to be yes
+expect contains(nicomachus_lean_src, "theorem cubeSum_succ") to be yes
+expect contains(nicomachus_lean_src, "theorem double_triSum_succ") to be yes
+expect contains(nicomachus_lean_src, "theorem double_triSum") to be yes
+expect contains(nicomachus_lean_src, "theorem nicomachus_step") to be yes
+expect contains(nicomachus_lean_src, "theorem nicomachus_sum_cubes") to be yes
+expect contains(nicomachus_lean_src, "theorem nicomachus_sum_cubes_list") to be yes
+expect contains(nicomachus_lean_src, "theorem nicomachus_sum_cubes_forall") to be yes
+expect contains(nicomachus_lean_src, "theorem nicomachus_sum_cubes_shifted") to be yes
+expect contains(nicomachus_lean_src, "#print axioms nicomachus_sum_cubes") to be yes
+expect contains(nicomachus_lean_src, "cubeSum 5 = 100") to be yes
+expect contains(nicomachus_lean_src, "cubeSum 10 = 2025") to be yes
+expect contains(nicomachus_lean_src, "cubeSum 5 ≠ 99") to be yes
+expect contains(nicomachus_lean_src, "cubeSum 10 ≠ 2024") to be yes
+expect contains(nicomachus_lean_src, "Lean.collectAxioms") to be yes
+expect contains(nicomachus_lean_src, "unexpected axioms") to be yes
+expect contains(nicomachus_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(nicomachus_lean_src, "sorry") to be no
+expect contains(nicomachus_lean_src, "admit") to be no
+expect contains(nicomachus_lean_src, "sorryAx") to be no
+expect contains(nicomachus_lean_src, "native_decide") to be no
+expect contains(nicomachus_lean_src, "implemented_by") to be no
+expect contains(nicomachus_lean_src, "ofReduceBool") to be no
+expect contains(nicomachus_lean_src, "axiom ") to be no
+expect contains(nicomachus_lean_src, "constant ") to be no
+expect contains(nicomachus_lean_src, "opaque ") to be no
+expect contains(nicomachus_lean_src, "unsafe ") to be no
+expect contains(nicomachus_lean_src, "extern ") to be no
+
+set nicomachus_atomic_square to rean.translate({ kind: "pow", base: { kind: "var", name: "n" }, exponent: { kind: "const", name: "2" } })
+expect nicomachus_atomic_square to be "n squared"
+set nicomachus_sum_base to { kind: "sum_range", binder: "i", domain: { kind: "const", name: "range n" }, body: { kind: "var", name: "i" } }
+set nicomachus_sum_cube to rean.translate({ kind: "pow", base: nicomachus_sum_base, exponent: { kind: "const", name: "3" } })
+expect nicomachus_sum_cube to be "the cube of (the sum over i in range n of i)"
+set nicomachus_product_base to { kind: "mul", left: { kind: "var", name: "a" }, right: { kind: "var", name: "b" } }
+set nicomachus_product_square to rean.translate({ kind: "pow", base: nicomachus_product_base, exponent: { kind: "const", name: "2" } })
+expect nicomachus_product_square to be "the square of (a multiplied by b)"
+set nicomachus_variable_exponent to rean.translate({ kind: "pow", base: nicomachus_sum_base, exponent: { kind: "var", name: "k" } })
+expect nicomachus_variable_exponent to be "the value (the sum over i in range n of i) raised to the power k"
+
+set nicomachus_bad_domain to { kind: "theorem", name: "bad_nicomachus", statement: { kind: "sum_range", binder: "i", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "i" } }, proof_steps: [] }
+set nicomachus_bad_domain_text to rean.translate_theorem(nicomachus_bad_domain)
+expect contains(nicomachus_bad_domain_text, "invalid statement") to be yes
+expect contains(nicomachus_bad_domain_text, "../../etc/passwd") to be no
+
+set nicomachus_bad_var_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: "../escape" }, body: { kind: "var", name: "i" } })
+expect nicomachus_bad_var_domain.valid to be no
+set nicomachus_safe_range_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "range n" }, body: { kind: "var", name: "i" } })
+expect nicomachus_safe_range_domain.valid to be yes
+
+set nicomachus_nested_bad_pow to rean.validate_ast({ kind: "pow", base: { kind: "pow", base: { kind: "var", name: "i" } }, exponent: { kind: "const", name: "2" } })
+expect nicomachus_nested_bad_pow.valid to be no
+expect contains(nicomachus_nested_bad_pow.error, "pow") to be yes
+set nicomachus_missing_pow_base to rean.validate_ast({ kind: "pow", exponent: { kind: "const", name: "2" } })
+expect nicomachus_missing_pow_base.valid to be no
+expect contains(nicomachus_missing_pow_base.error, "pow") to be yes
+
+expect files_read("modules/NicomachusSumCubes.rb") to be files_read("theorems/nicomachus_sum_cubes.rb")
 
 set fib_audit to rean.audit(fib_thm)
 expect fib_audit.sound to be yes
@@ -1392,6 +1523,7 @@ expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(odd_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(nicomachus_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(fib_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(gcd_fib_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(legendre_thm.statement).ok to be yes

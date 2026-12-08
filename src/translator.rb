@@ -8,7 +8,15 @@ to _sanitize_text(text)
     if not is_text(text) then
         give back ""
     end
-    give back regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
+    set out to regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
+    give back regex_replace(out, "\\p" + "{" + "Cf" + "}", " ")
+end
+
+to _text_size(value)
+    if not is_text(value) then
+        give back 0
+    end
+    give back length(value)
 end
 
 to _arg_text(arg, depth)
@@ -195,9 +203,21 @@ to _translate_expr_depth(node, depth)
         give back l + " is equal to " + r
     end
 
+    if k is "sub" then
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
+        give back l + " minus " + r
+    end
+
     if k is "mul" then
         set l to _translate_expr_depth(node.left, depth + 1)
         set r to _translate_expr_depth(node.right, depth + 1)
+        if node.left is not nothing and is_record(node.left) and node.left.kind is "sub" then
+            set l to "(" + l + ")"
+        end
+        if node.right is not nothing and is_record(node.right) and node.right.kind is "sub" then
+            set r to "(" + r + ")"
+        end
         give back l + " multiplied by " + r
     end
 
@@ -380,17 +400,50 @@ to _translate_expr_depth(node, depth)
     if k is "pow" then
         set pow_base to _translate_expr_depth(node.base, depth + 1)
         set pow_exp to _translate_expr_depth(node.exponent, depth + 1)
+        set pow_base_needs_parens to no
+        if node.base is not nothing then
+            if is_record(node.base) then
+                set pow_base_kind to node.base.kind
+                if pow_base_kind is "sum_range" or pow_base_kind is "finset_sum" or pow_base_kind is "divisor_sum" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "add" or pow_base_kind is "sub" or pow_base_kind is "mul" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "equals" or pow_base_kind is "less_than" or pow_base_kind is "less_than_or_equal" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "greater_than" or pow_base_kind is "greater_than_or_equal" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "implies" or pow_base_kind is "and" or pow_base_kind is "or" or pow_base_kind is "not" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "forall" or pow_base_kind is "exists" then
+                    set pow_base_needs_parens to yes
+                end
+            end
+        end
         if node.exponent is not nothing then
             if is_record(node.exponent) then
                 if node.exponent.kind is "const" or node.exponent.kind is "var" then
                     if node.exponent.name is "2" then
+                        if pow_base_needs_parens then
+                            give back "the square of (" + pow_base + ")"
+                        end
                         give back pow_base + " squared"
                     end
                     if node.exponent.name is "3" then
+                        if pow_base_needs_parens then
+                            give back "the cube of (" + pow_base + ")"
+                        end
                         give back pow_base + " cubed"
                     end
                 end
             end
+        end
+        if pow_base_needs_parens then
+            give back "the value (" + pow_base + ") raised to the power " + pow_exp
         end
         give back pow_base + " raised to the power " + pow_exp
     end
@@ -433,23 +486,31 @@ to explain_proof(thm)
             set step_index to length(steps)
         else
             set step to steps[step_index]
-            set tactic to ""
-            set explanation to ""
+            set raw_tactic_size to 0
+            set raw_explanation_size to 0
             if step is not nothing then
                 if is_record(step) then
-                    set tactic to _sanitize_text(step.tactic)
-                    set explanation to _sanitize_text(step.explanation)
+                    set raw_tactic_size to _text_size(step.tactic)
+                    set raw_explanation_size to _text_size(step.explanation)
                 end
             end
-            set step_text_total to step_text_total + length(tactic) + length(explanation)
-            if step_text_total <= 1048576 then
-                set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
-                set idx to idx + 1
-            else
+            set step_text_total to step_text_total + raw_tactic_size + raw_explanation_size
+            if raw_tactic_size > 100000 or raw_explanation_size > 100000 or step_text_total > 1048576 then
                 set truncated to yes
                 set step_index to length(steps)
+            else
+                set tactic to ""
+                set explanation to ""
+                if step is not nothing then
+                    if is_record(step) then
+                        set tactic to _sanitize_text(step.tactic)
+                        set explanation to _sanitize_text(step.explanation)
+                    end
+                end
+                set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
+                set idx to idx + 1
+                set step_index to step_index + 1
             end
-            set step_index to step_index + 1
         end
     end
     if truncated then

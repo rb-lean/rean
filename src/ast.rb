@@ -49,6 +49,10 @@ to make_equals(left, right)
     give back { kind: "equals", left: left, right: right }
 end
 
+to make_sub(left, right)
+    give back { kind: "sub", left: left, right: right }
+end
+
 to make_greater_than(left, right)
     give back { kind: "greater_than", left: left, right: right }
 end

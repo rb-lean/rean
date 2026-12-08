@@ -72,6 +72,10 @@ module Rean
         give back { kind: "equals", left: left, right: right }
     end
 
+    to make_sub(left, right)
+        give back { kind: "sub", left: left, right: right }
+    end
+
     to make_greater_than(left, right)
         give back { kind: "greater_than", left: left, right: right }
     end
@@ -132,7 +136,8 @@ module Rean
         if not is_text(text) then
             give back ""
         end
-        give back regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
+        set out to regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
+        give back regex_replace(out, "\\p" + "{" + "Cf" + "}", " ")
     end
 
     to _text_size(value)
@@ -376,9 +381,20 @@ module Rean
             set equals_right to Rean._translate_depth(node.right, depth + 1)
             set res to equals_left + " is equal to " + equals_right
         end
+        if node.kind is "sub" then
+            set sub_left to Rean._translate_depth(node.left, depth + 1)
+            set sub_right to Rean._translate_depth(node.right, depth + 1)
+            set res to sub_left + " minus " + sub_right
+        end
         if node.kind is "mul" then
             set mul_left to Rean._translate_depth(node.left, depth + 1)
             set mul_right to Rean._translate_depth(node.right, depth + 1)
+            if node.left is not nothing and is_record(node.left) and node.left.kind is "sub" then
+                set mul_left to "(" + mul_left + ")"
+            end
+            if node.right is not nothing and is_record(node.right) and node.right.kind is "sub" then
+                set mul_right to "(" + mul_right + ")"
+            end
             set res to mul_left + " multiplied by " + mul_right
         end
         if node.kind is "greater_than" then
@@ -553,16 +569,51 @@ module Rean
             set pow_base to Rean._translate_depth(node.base, depth + 1)
             set pow_exp to Rean._translate_depth(node.exponent, depth + 1)
             set res to pow_base + " raised to the power " + pow_exp
+            set pow_base_needs_parens to no
+            if node.base is not nothing then
+                if is_record(node.base) then
+                    set pow_base_kind to node.base.kind
+                    if pow_base_kind is "sum_range" or pow_base_kind is "finset_sum" or pow_base_kind is "divisor_sum" then
+                        set pow_base_needs_parens to yes
+                    end
+                    if pow_base_kind is "add" or pow_base_kind is "sub" or pow_base_kind is "mul" then
+                        set pow_base_needs_parens to yes
+                    end
+                    if pow_base_kind is "equals" or pow_base_kind is "less_than" or pow_base_kind is "less_than_or_equal" then
+                        set pow_base_needs_parens to yes
+                    end
+                    if pow_base_kind is "greater_than" or pow_base_kind is "greater_than_or_equal" then
+                        set pow_base_needs_parens to yes
+                    end
+                    if pow_base_kind is "implies" or pow_base_kind is "and" or pow_base_kind is "or" or pow_base_kind is "not" then
+                        set pow_base_needs_parens to yes
+                    end
+                    if pow_base_kind is "forall" or pow_base_kind is "exists" then
+                        set pow_base_needs_parens to yes
+                    end
+                end
+            end
             if node.exponent is not nothing then
                 if is_record(node.exponent) then
                     if node.exponent.kind is "const" or node.exponent.kind is "var" then
                         if node.exponent.name is "2" then
                             set res to pow_base + " squared"
+                            if pow_base_needs_parens then
+                                set res to "the square of (" + pow_base + ")"
+                            end
                         end
                         if node.exponent.name is "3" then
                             set res to pow_base + " cubed"
+                            if pow_base_needs_parens then
+                                set res to "the cube of (" + pow_base + ")"
+                            end
                         end
                     end
+                end
+            end
+            if not (node.exponent is not nothing and is_record(node.exponent) and (node.exponent.kind is "const" or node.exponent.kind is "var") and (node.exponent.name is "2" or node.exponent.name is "3")) then
+                if pow_base_needs_parens then
+                    set res to "the value (" + pow_base + ") raised to the power " + pow_exp
                 end
             end
         end
@@ -613,23 +664,31 @@ module Rean
                 set step_index to length(steps)
             else
                 set step to steps[step_index]
-                set tactic to ""
-                set explanation to ""
+                set raw_tactic_size to 0
+                set raw_explanation_size to 0
                 if step is not nothing then
                     if is_record(step) then
-                        set tactic to _sanitize_text(step.tactic)
-                        set explanation to _sanitize_text(step.explanation)
+                        set raw_tactic_size to _text_size(step.tactic)
+                        set raw_explanation_size to _text_size(step.explanation)
                     end
                 end
-                set step_text_total to step_text_total + length(tactic) + length(explanation)
-                if step_text_total <= 1048576 then
-                    set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
-                    set idx to idx + 1
-                else
+                set step_text_total to step_text_total + raw_tactic_size + raw_explanation_size
+                if raw_tactic_size > 100000 or raw_explanation_size > 100000 or step_text_total > 1048576 then
                     set truncated to yes
                     set step_index to length(steps)
+                else
+                    set tactic to ""
+                    set explanation to ""
+                    if step is not nothing then
+                        if is_record(step) then
+                            set tactic to _sanitize_text(step.tactic)
+                            set explanation to _sanitize_text(step.explanation)
+                        end
+                    end
+                    set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
+                    set idx to idx + 1
+                    set step_index to step_index + 1
                 end
-                set step_index to step_index + 1
             end
         end
         if truncated then
@@ -652,7 +711,7 @@ module Rean
         if kind is "implies" or kind is "and" or kind is "or" or kind is "not" then
             give back yes
         end
-        if kind is "equals" or kind is "greater_than" or kind is "less_than_or_equal" or kind is "mul" then
+        if kind is "equals" or kind is "sub" or kind is "greater_than" or kind is "less_than_or_equal" or kind is "mul" then
             give back yes
         end
         if kind is "element_of" or kind is "predicate" or kind is "app" then
@@ -745,7 +804,7 @@ module Rean
                 set stack to push(stack, { node: current.conclusion, depth: depth + 1 })
             end
 
-            if k is "and" or k is "or" or k is "equals" or k is "greater_than" or k is "less_than_or_equal" or k is "mul" then
+            if k is "and" or k is "or" or k is "equals" or k is "sub" or k is "greater_than" or k is "less_than_or_equal" or k is "mul" then
                 if current.left is nothing or current.right is nothing then
                     give back { valid: no, error: "Malformed " + k + " node: missing left or right operand" }
                 end
@@ -952,6 +1011,27 @@ module Rean
         give back { valid: yes, error: "" }
     end
 
+    to _extract_param_name(entry)
+        give back regex_replace(_sanitize_text(entry), " :.*$", "")
+    end
+
+    to _is_valid_param_entry(entry)
+        if not _is_nonempty_text(entry) then
+            give back no
+        end
+        if length(entry) > 512 then
+            give back no
+        end
+        give back regex_is_match(entry, "^[A-Za-z0-9_.]+( :.+)?$")
+    end
+
+    to _contains_forbidden_tactic(tactic)
+        if not is_text(tactic) then
+            give back no
+        end
+        give back regex_is_match(tactic, "(?i)\\b(sorry|admit|sorryax|native_decide|ofreducebool|implemented_by|axiom|constant|opaque|unsafe|extern)\\b")
+    end
+
     // Auditor: structural checks only. Kernel verification lives in the Lean gate.
     to audit(thm)
         if thm is nothing then
@@ -968,6 +1048,31 @@ module Rean
 
         if not _is_valid_identifier(thm.name) then
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Invalid theorem identifier: only letters, digits, underscore, and dot are allowed" }
+        end
+
+        set declared_params to thm.params
+        if declared_params is nothing then
+            set declared_params to []
+        end
+        if not is_list(declared_params) then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem parameters must be a list" }
+        end
+        if length(declared_params) > 256 then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem declaration exceeds the maximum parameter count" }
+        end
+        set param_names to []
+        set pindex to 0
+        while pindex < length(declared_params)
+            set param_entry to declared_params[pindex]
+            if not _is_valid_param_entry(param_entry) then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Malformed theorem parameter at position " + to_text(pindex + 1) }
+            end
+            set param_name to _extract_param_name(param_entry)
+            if not _is_valid_identifier(param_name) then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Invalid theorem parameter identifier at position " + to_text(pindex + 1) }
+            end
+            set param_names to push(param_names, param_name)
+            set pindex to pindex + 1
         end
 
         if thm.statement is nothing then
@@ -1008,18 +1113,50 @@ module Rean
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum text budget of 1 MiB" }
             end
             set safe_tactic to _sanitize_text(step.tactic)
-            if contains(safe_tactic, "sorry") or contains(safe_tactic, "admit") then
-                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof contains an unproven placeholder (sorry/admit)" }
+            if _contains_forbidden_tactic(safe_tactic) then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof contains a forbidden trust escape (sorry/admit/native_decide/axiom/unsafe/etc.)" }
             end
             set i to i + 1
         end
 
-        give back { sound: yes, kernel_verified: no, verification: "structural", reason: "Theorem '" + _sanitize_text(thm.name) + "' passed Rean structural soundness checks (valid statement AST, proof steps present, no sorry/admit). Lean kernel verification is performed by the external verification gate." }
+        set binder to thm.statement
+        set binder_depth to 0
+        while binder is not nothing and is_record(binder) and binder.kind is "forall" and binder_depth < 256
+            set binder_name to _sanitize_text(binder.param)
+            if not contains(param_names, binder_name) then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement binder '" + binder_name + "' is not declared in the theorem parameters" }
+            end
+            set binder to binder.body
+            set binder_depth to binder_depth + 1
+        end
+
+        give back { sound: yes, kernel_verified: no, verification: "structural", reason: "Theorem '" + _sanitize_text(thm.name) + "' passed Rean structural soundness checks (valid statement AST, proof steps present, no sorry/admit or unsafe trust escapes). Lean kernel verification is performed by the external verification gate." }
     end
 
     // AST round-trip verification
+    to _serialize_ast_checked(node)
+        set ast_check to Rean.validate_ast(node)
+        if not ast_check.valid then
+            give back { ok: no, error: ast_check.error, text: "" }
+        end
+        set text to ""
+        try
+            set text to json.stringify(node)
+        catch err
+            give back { ok: no, error: "AST serialization failed: " + _sanitize_text(to_text(err)), text: "" }
+        end
+        if length(text) > 1048576 then
+            give back { ok: no, error: "Serialized AST exceeds the maximum size of 1 MiB", text: "" }
+        end
+        give back { ok: yes, error: "", text: text }
+    end
+
     to serialize_ast(node)
-        give back json.stringify(node)
+        set guarded to Rean._serialize_ast_checked(node)
+        if guarded.ok then
+            give back guarded.text
+        end
+        give back json.stringify({ kind: "error", ok: no, error: guarded.error })
     end
 
     to deserialize_ast(text)
@@ -1060,13 +1197,27 @@ module Rean
     end
 
     to roundtrip_ast(node)
+        set guarded to Rean._serialize_ast_checked(node)
+        if not guarded.ok then
+            give back { kind: "error", ok: no, error: guarded.error }
+        end
         set out to { kind: "error", ok: no, error: "AST round-trip failed" }
         try
-            set before_text to json.stringify(node)
-            if length(before_text) > 1048576 then
-                give back { kind: "error", ok: no, error: "Serialized AST exceeds the maximum size of 1 MiB" }
+            set parsed to json.parse(guarded.text)
+            if parsed is nothing then
+                set out to { kind: "error", ok: no, error: "AST round-trip produced a null value" }
+            else
+                if not is_record(parsed) then
+                    set out to { kind: "error", ok: no, error: "AST round-trip produced a non-record value" }
+                else
+                    set restored_check to validate_ast(parsed)
+                    if not restored_check.valid then
+                        set out to { kind: "error", ok: no, error: "Round-tripped AST failed validation: " + restored_check.error }
+                    else
+                        set out to parsed
+                    end
+                end
             end
-            set out to json.parse(before_text)
         catch err
             set out to { kind: "error", ok: no, error: "AST round-trip failed: " + _sanitize_text(to_text(err)) }
         end
@@ -1086,18 +1237,14 @@ module Rean
             give back { ok: no, reason: "Cannot round-trip an empty AST node." }
         end
 
-        set ast_check to validate_ast(node)
-        if not ast_check.valid then
-            give back { ok: no, reason: "AST failed validation before round-trip: " + ast_check.error }
+        set guarded to Rean._serialize_ast_checked(node)
+        if not guarded.ok then
+            give back { ok: no, reason: "AST failed validation before round-trip: " + guarded.error }
         end
 
-        set before_text to ""
+        set before_text to guarded.text
         set restored to nothing
         try
-            set before_text to json.stringify(node)
-            if length(before_text) > 1048576 then
-                give back { ok: no, reason: "Serialized AST exceeds the maximum size of 1 MiB." }
-            end
             set restored to json.parse(before_text)
         catch err
             give back { ok: no, reason: "AST round-trip failed: " + _sanitize_text(to_text(err)) }

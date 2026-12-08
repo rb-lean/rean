@@ -47,7 +47,7 @@ test "cauchy schwarz inequality translates to plain english"
     expect contains(translation, "for every list of natural numbers s") to be yes
     expect contains(translation, "for every integer-valued sequence u") to be yes
     expect contains(translation, "for every integer-valued sequence v") to be yes
-    expect contains(translation, "the sum over i in s of u i * v i squared") to be yes
+    expect contains(translation, "the square of (the sum over i in s of u i * v i)") to be yes
     expect contains(translation, "is less than or equal to") to be yes
     expect contains(translation, "sum over i in s of u i ^ 2") to be yes
     expect contains(translation, "sum over i in s of v i ^ 2") to be yes
