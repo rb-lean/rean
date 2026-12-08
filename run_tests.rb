@@ -14,6 +14,7 @@ import LagrangeTheorem as lagrange
 import EulerTotient as euler
 import SumOddNumbers as odd
 import FibonacciSum as fib
+import GcdFibonacci as gcd_fib
 import LegendreFormula as legendre
 import EuclidLemma as euclid_lemma
 
@@ -215,6 +216,20 @@ say rean.explain_proof(fib_thm)
 set fib_roundtrip to fib.verify_roundtrip()
 say "  AST roundtrip: " + fib_roundtrip.reason
 
+// 12b. GCD of Fibonacci Numbers Translation, Proof & AST Roundtrip
+say "[12b/16] Testing gcd of Fibonacci numbers translation..."
+set gcd_fib_thm to gcd_fib.get_theorem()
+set gcd_fib_trans to rean.translate_theorem(gcd_fib_thm)
+say "  Translation: " + gcd_fib_trans
+say rean.explain_proof(gcd_fib_thm)
+set gcd_fib_roundtrip to gcd_fib.verify_roundtrip()
+say "  AST roundtrip: " + gcd_fib_roundtrip.reason
+set gcd_fib_lemmas to gcd_fib.get_lemmas()
+expect length(gcd_fib_lemmas) to be 5
+set gcd_fib_def to gcd_fib.get_fib_definition()
+expect gcd_fib_def.sequence to be "fib"
+expect length(gcd_fib_def.equations) to be 3
+
 // 13. Legendre's Formula Translation, Proof & AST Roundtrip
 say "[13/15] Testing Legendre's formula for the prime valuation of factorials..."
 set legendre_thm to legendre.get_theorem()
@@ -254,6 +269,7 @@ set audit_l to rean.audit(l_thm)
 set audit_euler to rean.audit(euler_thm)
 set audit_odd to rean.audit(odd_thm)
 set audit_fib to rean.audit(fib_thm)
+set audit_gcd_fib to rean.audit(gcd_fib_thm)
 set audit_legendre to rean.audit(legendre_thm)
 set audit_euclid_lemma to rean.audit(euclid_lemma_thm)
 say "  Euclid audit: " + audit_e.reason
@@ -267,6 +283,7 @@ say "  Lagrange audit: " + audit_l.reason
 say "  Euler totient audit: " + audit_euler.reason
 say "  Sum odd numbers audit: " + audit_odd.reason
 say "  Fibonacci sum audit: " + audit_fib.reason
+say "  GCD of Fibonacci numbers audit: " + audit_gcd_fib.reason
 say "  Legendre formula audit: " + audit_legendre.reason
 say "  Euclid lemma audit: " + audit_euclid_lemma.reason
 
@@ -395,6 +412,190 @@ expect contains(fib_lean_src, "fibSum 10 = 88") to be yes
 expect contains(fib_lean_src, "fibSum 5 ≠ 6") to be yes
 expect contains(fib_lean_src, "sorry") to be no
 expect contains(fib_lean_src, "admit") to be no
+
+set gcd_fib_audit to rean.audit(gcd_fib_thm)
+expect gcd_fib_audit.sound to be yes
+expect gcd_fib_audit.kernel_verified to be no
+expect gcd_fib_audit.verification to be "structural"
+expect contains(gcd_fib_audit.reason, "gcd_fibonacci") to be yes
+
+set gcd_fib_stmt to gcd_fib_thm.statement
+expect gcd_fib_stmt.kind to be "forall"
+expect gcd_fib_stmt.param to be "m"
+expect gcd_fib_stmt.type to be "Nat"
+expect gcd_fib_stmt.body.kind to be "forall"
+expect gcd_fib_stmt.body.param to be "n"
+expect gcd_fib_stmt.body.type to be "Nat"
+expect gcd_fib_stmt.body.body.kind to be "equals"
+expect gcd_fib_stmt.body.body.left.kind to be "predicate"
+expect gcd_fib_stmt.body.body.left.name to be "Gcd"
+expect gcd_fib_stmt.body.body.left.args[0].name to be "fib m"
+expect gcd_fib_stmt.body.body.left.args[1].name to be "fib n"
+expect gcd_fib_stmt.body.body.right.kind to be "app"
+expect gcd_fib_stmt.body.body.right.fn.name to be "fib"
+expect gcd_fib_stmt.body.body.right.arg.kind to be "predicate"
+expect gcd_fib_stmt.body.body.right.arg.name to be "Gcd"
+expect gcd_fib_stmt.body.body.right.arg.args[0].name to be "m"
+expect gcd_fib_stmt.body.body.right.arg.args[1].name to be "n"
+
+set gcd_fib_def to gcd_fib.get_fib_definition()
+expect gcd_fib_def.sequence to be "fib"
+expect length(gcd_fib_def.equations) to be 3
+expect gcd_fib_def.equations[0].right.name to be "0"
+expect gcd_fib_def.equations[1].right.name to be "1"
+expect gcd_fib_def.equations[2].left.arg.name to be "n + 2"
+expect gcd_fib_def.equations[2].right.name to be "fib (n + 1) + fib n"
+
+set gcd_fib_lemmas to gcd_fib.get_lemmas()
+expect length(gcd_fib_lemmas) to be 5
+expect gcd_fib_lemmas[0].name to be "fib_add"
+expect gcd_fib_lemmas[1].name to be "fib_coprime_succ"
+expect gcd_fib_lemmas[2].name to be "fib_gcd_add"
+expect gcd_fib_lemmas[3].name to be "fib_gcd_mod"
+expect gcd_fib_lemmas[4].name to be "fib_dvd_of_dvd"
+
+set gcd_fib_addition to gcd_fib.get_addition_lemma()
+set gcd_fib_addition_premise to gcd_fib_addition.statement.body.body.premise
+expect gcd_fib_addition_premise.kind to be "greater_than"
+expect gcd_fib_addition_premise.left.name to be "b"
+expect gcd_fib_addition_premise.right.name to be "0"
+set gcd_fib_addition_text to rean.translate_theorem(gcd_fib_addition)
+expect contains(gcd_fib_addition_text, "if b is greater than 0, then") to be yes
+expect contains(gcd_fib_addition_text, "if 0 is greater than") to be no
+
+set gcd_fib_shift to gcd_fib.get_gcd_add_lemma()
+set gcd_fib_shift_premise to gcd_fib_shift.statement.body.body.premise
+expect gcd_fib_shift_premise.kind to be "greater_than"
+expect gcd_fib_shift_premise.left.name to be "m"
+expect gcd_fib_shift_premise.right.name to be "0"
+set gcd_fib_shift_text to rean.translate_theorem(gcd_fib_shift)
+expect contains(gcd_fib_shift_text, "if m is greater than 0") to be yes
+expect contains(gcd_fib_shift_text, "if 0 is greater than") to be no
+
+set gcd_fib_step to gcd_fib.get_gcd_step_lemma()
+set gcd_fib_step_premise to gcd_fib_step.statement.body.body.premise
+expect gcd_fib_step_premise.kind to be "greater_than"
+expect gcd_fib_step_premise.left.name to be "m"
+expect gcd_fib_step_premise.right.name to be "0"
+set gcd_fib_step_text to rean.translate_theorem(gcd_fib_step)
+expect contains(gcd_fib_step_text, "if m is greater than 0") to be yes
+expect contains(gcd_fib_step_text, "if 0 is greater than") to be no
+
+set gcd_fib_invalid_rt to rean.verify_roundtrip_ast({ kind: "equals", left: { kind: "var", name: "x" } })
+expect gcd_fib_invalid_rt.ok to be no
+expect contains(gcd_fib_invalid_rt.reason, "failed validation") to be yes
+
+set gcd_fib_divisibility_text to rean.translate_theorem(gcd_fib.get_divisibility_lemma())
+expect contains(gcd_fib_divisibility_text, "m divides n") to be yes
+expect contains(gcd_fib_divisibility_text, "fib m divides fib n") to be yes
+
+set gcd_fib_arity_one to rean.validate_ast({ kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "m" }] })
+expect gcd_fib_arity_one.valid to be no
+expect contains(gcd_fib_arity_one.error, "exactly 2") to be yes
+set gcd_fib_arity_three to rean.validate_ast({ kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }, { kind: "var", name: "c" }] })
+expect gcd_fib_arity_three.valid to be no
+set gcd_fib_nat_arity to rean.validate_ast({ kind: "predicate", name: "Nat.gcd", args: [{ kind: "var", name: "m" }] })
+expect gcd_fib_nat_arity.valid to be no
+set dvd_fib_arity_one to rean.validate_ast({ kind: "predicate", name: "Dvd", args: [{ kind: "var", name: "m" }] })
+expect dvd_fib_arity_one.valid to be no
+set dvd_fib_arity_three to rean.validate_ast({ kind: "predicate", name: "Dvd", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }, { kind: "var", name: "c" }] })
+expect dvd_fib_arity_three.valid to be no
+set nat_dvd_fib_arity to rean.validate_ast({ kind: "predicate", name: "Nat.dvd", args: [{ kind: "var", name: "m" }] })
+expect nat_dvd_fib_arity.valid to be no
+set gcd_fib_arity_two to rean.validate_ast({ kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "m" }, { kind: "var", name: "n" }] })
+expect gcd_fib_arity_two.valid to be yes
+set dvd_fib_arity_two to rean.validate_ast({ kind: "predicate", name: "Dvd", args: [{ kind: "var", name: "m" }, { kind: "var", name: "n" }] })
+expect dvd_fib_arity_two.valid to be yes
+
+set gcd_fib_bad_theorem to {
+    kind: "theorem",
+    name: "unary_gcd_conjecture",
+    params: [],
+    statement: { kind: "forall", param: "m", type: "Nat", body: { kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "m" }] } },
+    proof_steps: [{ kind: "tactic_step", tactic: "intro m", explanation: "Fix m." }]
+}
+expect rean.audit(gcd_fib_bad_theorem).sound to be no
+
+set gcd_fib_bad_text to rean.translate({ kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "m" }] })
+expect contains(gcd_fib_bad_text, "invalid") to be yes
+expect contains(gcd_fib_bad_text, "greatest common divisor") to be no
+set gcd_fib_three_text to rean.translate({ kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "alpha" }, { kind: "var", name: "beta" }, { kind: "var", name: "gamma" }] })
+expect contains(gcd_fib_three_text, "invalid") to be yes
+expect contains(gcd_fib_three_text, "gamma") to be no
+set dvd_fib_bad_text to rean.translate({ kind: "predicate", name: "Dvd", args: [{ kind: "var", name: "m" }] })
+expect contains(dvd_fib_bad_text, "invalid") to be yes
+expect contains(dvd_fib_bad_text, "divides") to be no
+
+set gcd_fib_nested_text to rean.translate({
+    kind: "predicate",
+    name: "Gcd",
+    args: [
+        { kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }] },
+        { kind: "predicate", name: "Gcd", args: [{ kind: "var", name: "c" }, { kind: "var", name: "d" }] }
+    ]
+})
+expect gcd_fib_nested_text to be "the greatest common divisor of the greatest common divisor of a and b and the greatest common divisor of c and d"
+set gcd_fib_prime_text to rean.translate({ kind: "predicate", name: "Gcd", args: [{ kind: "predicate", name: "Prime", args: [{ kind: "var", name: "m" }] }, { kind: "var", name: "n" }] })
+expect gcd_fib_prime_text to be "the greatest common divisor of m is a prime number and n"
+expect contains(gcd_fib_prime_text, "is a prime number is a prime number") to be no
+
+set gcd_fib_node_args to []
+set gcd_fib_node_i to 0
+while gcd_fib_node_i < 5000
+    set gcd_fib_node_args to push(gcd_fib_node_args, { kind: "var", name: "x" })
+    set gcd_fib_node_i to gcd_fib_node_i + 1
+end
+set gcd_fib_boundary_low to rean.validate_ast({ kind: "predicate", name: "Bulk", args: take(gcd_fib_node_args, 4999) })
+expect gcd_fib_boundary_low.valid to be yes
+set gcd_fib_boundary_high to rean.validate_ast({ kind: "predicate", name: "Bulk", args: gcd_fib_node_args })
+expect gcd_fib_boundary_high.valid to be yes
+
+set gcd_fib_text_args to []
+set gcd_fib_text_i to 0
+while gcd_fib_text_i < 10000
+    set gcd_fib_text_args to push(gcd_fib_text_args, "x")
+    set gcd_fib_text_i to gcd_fib_text_i + 1
+end
+set gcd_fib_over_limit to rean.validate_ast({ kind: "predicate", name: "Bulk", args: gcd_fib_text_args })
+expect gcd_fib_over_limit.valid to be no
+expect contains(gcd_fib_over_limit.error, "maximum node count") to be yes
+
+
+set gcd_fib_walk to rean.explain_proof(gcd_fib_thm)
+expect contains(gcd_fib_walk, "Nat.gcd.induction") to be yes
+expect contains(gcd_fib_walk, "Nat.gcd_rec") to be yes
+expect contains(gcd_fib_walk, "fib_gcd_mod") to be yes
+expect contains(gcd_fib_walk, "fib_add") to be yes
+expect contains(gcd_fib_walk, "Q.E.D.") to be yes
+
+set gcd_fib_lean_src to files_read("lean/gcd_fibonacci.lean")
+expect contains(gcd_fib_lean_src, "def fib : Nat") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_add_succ") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_add ") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_coprime_succ") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_gcd_add") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_gcd_mul_add") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_gcd_mod") to be yes
+expect contains(gcd_fib_lean_src, "theorem fib_dvd_of_dvd") to be yes
+expect contains(gcd_fib_lean_src, "theorem gcd_fibonacci ") to be yes
+expect contains(gcd_fib_lean_src, "theorem gcd_fibonacci_forall") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd (fib m) (fib n) = fib (Nat.gcd m n)") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd_rec") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd.induction") to be yes
+expect contains(gcd_fib_lean_src, "#print axioms gcd_fibonacci") to be yes
+expect contains(gcd_fib_lean_src, "Lean.collectAxioms") to be yes
+expect contains(gcd_fib_lean_src, "unexpected axioms") to be yes
+expect contains(gcd_fib_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd (fib 0) (fib 0) = fib (Nat.gcd 0 0)") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd (fib 0) (fib 5) = fib (Nat.gcd 0 5)") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd (fib 5) (fib 0) = fib (Nat.gcd 5 0)") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd (fib 12) (fib 18) = fib (Nat.gcd 12 18)") to be yes
+expect contains(gcd_fib_lean_src, "Nat.gcd (fib 10) (fib 15) ≠ fib 1") to be yes
+expect contains(gcd_fib_lean_src, "fib 10 ∣ fib 20") to be yes
+expect contains(gcd_fib_lean_src, "¬ fib 4 ∣ fib 10") to be yes
+expect contains(gcd_fib_lean_src, "sorry") to be no
+expect contains(gcd_fib_lean_src, "admit") to be no
+expect contains(gcd_fib_lean_src, "sorryAx") to be no
 
 set legendre_audit to rean.audit(legendre_thm)
 expect legendre_audit.sound to be yes
@@ -682,6 +883,7 @@ expect audit_l.sound to be yes
 expect audit_euler.sound to be yes
 expect audit_odd.sound to be yes
 expect audit_fib.sound to be yes
+expect audit_gcd_fib.sound to be yes
 expect audit_legendre.sound to be yes
 
 expect h_roundtrip.ok to be yes
@@ -692,6 +894,7 @@ expect l_roundtrip.ok to be yes
 expect euler_roundtrip.ok to be yes
 expect odd_roundtrip.ok to be yes
 expect fib_roundtrip.ok to be yes
+expect gcd_fib_roundtrip.ok to be yes
 expect legendre_roundtrip.ok to be yes
 expect euclid_lemma_roundtrip.ok to be yes
 
@@ -759,6 +962,7 @@ expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(odd_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(fib_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(gcd_fib_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(legendre_thm.statement).ok to be yes
 
-say "=== All Rean Tests Passed Cleanly (Mathematical Soundness Verified) ==="
+say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="

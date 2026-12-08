@@ -300,6 +300,17 @@ to validate_ast(node)
             if length(current.name) > 4096 then
                 give back { valid: no, error: "Malformed predicate node: name exceeds the maximum length" }
             end
+            if current.name is "Gcd" or current.name is "Nat.gcd" or current.name is "Dvd" or current.name is "Nat.dvd" then
+                if current.args is nothing then
+                    give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly 2 arguments" }
+                end
+                if not is_list(current.args) then
+                    give back { valid: no, error: "Malformed predicate node: args must be a list" }
+                end
+                if not (length(current.args) is 2) then
+                    give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly 2 arguments" }
+                end
+            end
             set has_payload to no
             if current.target is not nothing then
                 if not is_text(current.target) then
@@ -316,6 +327,9 @@ to validate_ast(node)
                 end
                 if length(current.args) is 0 then
                     give back { valid: no, error: "Malformed predicate node: args is empty" }
+                end
+                if length(current.args) > 10000 then
+                    give back { valid: no, error: "AST exceeds the maximum node count" }
                 end
                 set j to 0
                 while j < length(current.args)

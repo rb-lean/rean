@@ -21,6 +21,19 @@ to _arg_text(arg, depth)
     give back translate_expr_depth(arg, depth + 1)
 end
 
+to _binary_predicate_text(predicate_name, left_node, right_node, depth)
+    set _binary_left_text to _arg_text(left_node, depth)
+    give back _binary_predicate_finish(predicate_name, _binary_left_text, right_node, depth)
+end
+
+to _binary_predicate_finish(predicate_name, left_text, right_node, depth)
+    set _binary_right_text to _arg_text(right_node, depth)
+    if predicate_name is "Gcd" or predicate_name is "Nat.gcd" then
+        give back "the greatest common divisor of " + left_text + " and " + _binary_right_text
+    end
+    give back left_text + " divides " + _binary_right_text
+end
+
 to type_to_english(type_name)
     if type_name is nothing then
         give back "unknown type"
@@ -209,6 +222,24 @@ to translate_expr_depth(node, depth)
             if not is_list(pargs) then
                 set pargs to nothing
             end
+        end
+        if pname is "Dvd" or pname is "Nat.dvd" then
+            if pargs is nothing then
+                give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+            end
+            if not (length(pargs) is 2) then
+                give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+            end
+            give back _binary_predicate_text(pname, pargs[0], pargs[1], depth)
+        end
+        if pname is "Gcd" or pname is "Nat.gcd" then
+            if pargs is nothing then
+                give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+            end
+            if not (length(pargs) is 2) then
+                give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+            end
+            give back _binary_predicate_text(pname, pargs[0], pargs[1], depth)
         end
         set first_arg to ""
         if pargs is nothing then

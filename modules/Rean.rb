@@ -192,6 +192,19 @@ module Rean
         give back Rean.translate_depth(arg, depth + 1)
     end
 
+    to _binary_predicate_text(predicate_name, left_node, right_node, depth)
+        set _binary_left_text to _arg_text(left_node, depth)
+        give back _binary_predicate_finish(predicate_name, _binary_left_text, right_node, depth)
+    end
+
+    to _binary_predicate_finish(predicate_name, left_text, right_node, depth)
+        set _binary_right_text to _arg_text(right_node, depth)
+        if predicate_name is "Gcd" or predicate_name is "Nat.gcd" then
+            give back "the greatest common divisor of " + left_text + " and " + _binary_right_text
+        end
+        give back left_text + " divides " + _binary_right_text
+    end
+
     // Translation Engine
     to type_to_english(type_name)
         if type_name is nothing then
@@ -380,6 +393,24 @@ module Rean
                 if not is_list(pargs) then
                     set pargs to nothing
                 end
+            end
+            if pname is "Dvd" or pname is "Nat.dvd" then
+                if pargs is nothing then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+                end
+                if not (length(pargs) is 2) then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+                end
+                give back _binary_predicate_text(pname, pargs[0], pargs[1], depth)
+            end
+            if pname is "Gcd" or pname is "Nat.gcd" then
+                if pargs is nothing then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+                end
+                if not (length(pargs) is 2) then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+                end
+                give back _binary_predicate_text(pname, pargs[0], pargs[1], depth)
             end
             set first_arg to ""
             if pargs is nothing then
@@ -789,6 +820,17 @@ module Rean
                 if length(current.name) > 4096 then
                     give back { valid: no, error: "Malformed predicate node: name exceeds the maximum length" }
                 end
+                if current.name is "Gcd" or current.name is "Nat.gcd" or current.name is "Dvd" or current.name is "Nat.dvd" then
+                    if current.args is nothing then
+                        give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly 2 arguments" }
+                    end
+                    if not is_list(current.args) then
+                        give back { valid: no, error: "Malformed predicate node: args must be a list" }
+                    end
+                    if not (length(current.args) is 2) then
+                        give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly 2 arguments" }
+                    end
+                end
                 set has_payload to no
                 if current.target is nothing then
                     set has_payload to has_payload
@@ -809,6 +851,9 @@ module Rean
                     end
                     if length(current.args) is 0 then
                         give back { valid: no, error: "Malformed predicate node: args is empty" }
+                    end
+                    if length(current.args) > 10000 then
+                        give back { valid: no, error: "AST exceeds the maximum node count" }
                     end
                     set j to 0
                     while j < length(current.args)
