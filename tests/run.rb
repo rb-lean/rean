@@ -803,8 +803,9 @@ set sos_injected_thm to { kind: "theorem", name: "evil\nQ.E.D.", params: [], sta
 expect contains(rean.translate_theorem(sos_injected_thm), "\n") to be no
 set sos_html_thm to { kind: "theorem", name: "sum_of_squares_formula", params: [], statement: { kind: "var", name: "<img src=x onerror=alert(1)>" }, proof_steps: [] }
 set sos_html_text to rean.translate_theorem(sos_html_thm)
-expect contains(rean.escape_html(sos_html_text), "<img") to be no
-expect contains(rean.escape_html(sos_html_text), "&lt;img") to be yes
+expect contains(sos_html_text, "<img") to be no
+expect contains(sos_html_text, "&lt;img") to be yes
+expect contains(sos_html_text, "&gt;") to be yes
 
 expect rean.verify_roundtrip_ast(nothing).ok to be no
 expect rean.verify_roundtrip_ast({ kind: "equals", left: { kind: "var", name: "x" } }).ok to be no
@@ -820,6 +821,8 @@ say "  Translation: " + pyth_triples_trans
 say rean.explain_proof(pyth_triples_thm)
 set pyth_triples_roundtrip to pyth_triples.verify_roundtrip()
 say "  AST roundtrip: " + pyth_triples_roundtrip.reason
+
+expect pyth_triples_trans to be "Theorem 'pythagorean_triples': for every natural number a, for every natural number b, for every natural number c, if a is greater than 0, then if b is greater than 0, then if c is greater than 0, then if a and b are coprime, then both if a ^ 2 + b ^ 2 is equal to c ^ 2, then there exists some natural number m such that there exists some natural number n such that both both both both either both a is equal to m ^ 2 - n ^ 2 and b is equal to 2 * m * n or both a is equal to 2 * m * n and b is equal to m ^ 2 - n ^ 2 and n < m and m and n are coprime and m - n is an odd integer and c is equal to m ^ 2 + n ^ 2 and if there exists some natural number m such that there exists some natural number n such that both both both both either both a is equal to m ^ 2 - n ^ 2 and b is equal to 2 * m * n or both a is equal to 2 * m * n and b is equal to m ^ 2 - n ^ 2 and n < m and m and n are coprime and m - n is an odd integer and c is equal to m ^ 2 + n ^ 2, then a ^ 2 + b ^ 2 is equal to c ^ 2 holds"
 
 expect pyth_triples_thm.name to be "pythagorean_triples"
 expect pyth_triples_thm.params[0] to be "a : Nat"
@@ -848,6 +851,53 @@ expect contains(pyth_triples_lemmas[0].tactic, "even_or_odd") to be yes
 expect contains(pyth_triples_lemmas[1].tactic, "Nat.mul_self_inj") to be yes
 expect contains(pyth_triples_lemmas[2].tactic, "Nat.Coprime.eq_one_of_dvd") to be yes
 expect contains(pyth_triples_lemmas[3].tactic, "Nat.sub_add_cancel") to be yes
+
+// 13e-i. Pythagorean triples adversarial, malformed, unicode, and injection hardening
+set pyth_nil_translation to rean.translate_theorem(nothing)
+expect pyth_nil_translation to be "Theorem: unavailable"
+set pyth_nil_walk to rean.explain_proof(nothing)
+expect pyth_nil_walk to be "Proof Walkthrough: unavailable"
+
+set pyth_missing_stmt to { kind: "theorem", name: "pythagorean_triples", params: pyth_triples_thm.params, statement: nothing, proof_steps: pyth_triples_thm.proof_steps }
+expect rean.audit(pyth_missing_stmt).sound to be no
+set pyth_empty_name to rean.validate_ast({ kind: "var", name: "" })
+expect pyth_empty_name.valid to be no
+expect contains(pyth_empty_name.error, "missing name") to be yes
+set pyth_malformed to rean.validate_ast({ kind: "and", left: rean.make_var("a"), right: nothing })
+expect pyth_malformed.valid to be no
+expect contains(pyth_malformed.error, "missing left or right") to be yes
+set pyth_oversized_name to rean.validate_ast({ kind: "var", name: sos_long_binder })
+expect pyth_oversized_name.valid to be no
+expect contains(pyth_oversized_name.error, "maximum length") to be yes
+set pyth_unicode_text to rean.translate({ kind: "var", name: "x\u2028FAKE LOG" })
+expect contains(pyth_unicode_text, "\u2028") to be no
+expect contains(pyth_unicode_text, "FAKE LOG") to be yes
+
+set nested_and to rean.make_and(rean.make_equals(rean.make_var("x"), rean.make_var("y")), rean.make_and(rean.make_equals(rean.make_var("p"), rean.make_var("q")), rean.make_equals(rean.make_var("u"), rean.make_var("v"))))
+expect rean.translate(nested_and) to be "both x is equal to y and both p is equal to q and u is equal to v"
+set nested_or to rean.make_or(rean.make_and(rean.make_var("a"), rean.make_var("b")), rean.make_and(rean.make_var("c"), rean.make_var("d")))
+expect rean.translate(nested_or) to be "either both a and b or both c and d"
+set nested_equals to rean.make_equals(rean.make_sub(rean.make_var("a"), rean.make_var("b")), rean.make_sub(rean.make_var("c"), rean.make_var("d")))
+expect rean.translate(nested_equals) to be "a minus b is equal to c minus d"
+
+set pyth_html_thm to { kind: "theorem", name: "pythagorean_triples", params: [], statement: { kind: "var", name: "<img src=x onerror=alert(1)>" }, proof_steps: [ { kind: "tactic_step", tactic: "<script>alert(1)</script>", explanation: "<b onmouseover=alert(2)>x</b>" } ] }
+set pyth_html_translation to rean.translate_theorem(pyth_html_thm)
+expect contains(pyth_html_translation, "<img") to be no
+expect contains(pyth_html_translation, "&lt;img") to be yes
+set pyth_html_walk to rean.explain_proof(pyth_html_thm)
+expect contains(pyth_html_walk, "<script") to be no
+expect contains(pyth_html_walk, "&lt;script") to be yes
+expect contains(pyth_html_walk, "<b ") to be no
+expect contains(pyth_html_walk, "&lt;b ") to be yes
+
+set pyth_bad_kind_thm to { kind: "theorem", name: "pythagorean_triples", params: [], statement: { kind: "bad\nFAKE LOG" }, proof_steps: [ { kind: "tactic_step", tactic: "rfl", explanation: "reflexivity" } ] }
+set pyth_bad_kind_audit to rean.audit(pyth_bad_kind_thm)
+expect pyth_bad_kind_audit.sound to be no
+expect contains(pyth_bad_kind_audit.reason, "\n") to be no
+expect contains(pyth_bad_kind_audit.reason, "Unrecognized AST node kind") to be yes
+set pyth_bad_kind_check to rean.validate_ast({ kind: "bad\nFAKE LOG" })
+expect pyth_bad_kind_check.valid to be no
+expect contains(pyth_bad_kind_check.error, "\n") to be no
 
 // 14. Soundness Audit
 say "[14/15] Auditing mathematical soundness..."
@@ -1888,6 +1938,20 @@ expect pyth_triples_stmt.body.body.body.premise.kind to be "greater_than"
 expect pyth_triples_stmt.body.body.body.conclusion.conclusion.conclusion.premise.kind to be "predicate"
 expect pyth_triples_stmt.body.body.body.conclusion.conclusion.conclusion.premise.name to be "Nat.Coprime"
 
+set pyth_biconditional to pyth_triples_stmt.body.body.body.conclusion.conclusion.conclusion.conclusion
+set pyth_forward to pyth_biconditional.left
+set pyth_conditions to pyth_forward.conclusion.body.body
+set pyth_legs to pyth_conditions.left.left.left.left
+expect pyth_legs.kind to be "or"
+expect pyth_legs.left.kind to be "and"
+expect pyth_legs.right.kind to be "and"
+expect pyth_legs.right.left.kind to be "equals"
+expect pyth_legs.right.left.left.name to be "a"
+expect pyth_legs.right.left.right.name to be "2 * m * n"
+expect pyth_legs.right.right.kind to be "equals"
+expect pyth_legs.right.right.left.name to be "b"
+expect pyth_legs.right.right.right.name to be "m ^ 2 - n ^ 2"
+
 set pyth_triples_walk to rean.explain_proof(pyth_triples_thm)
 expect contains(pyth_triples_walk, "constructor") to be yes
 expect contains(pyth_triples_walk, "not_both_even") to be yes
@@ -1900,6 +1964,7 @@ expect contains(pyth_triples_walk, "Nat.sub_add_cancel") to be yes
 expect contains(pyth_triples_walk, "grind") to be yes
 expect contains(pyth_triples_walk, "Q.E.D.") to be yes
 
+say "  Lean kernel verification: delegated to the external gate (source shape checked here)."
 set pyth_triples_lean_src to files_read("lean/pythagorean_triples.lean")
 expect contains(pyth_triples_lean_src, "def Even") to be yes
 expect contains(pyth_triples_lean_src, "def Odd") to be yes

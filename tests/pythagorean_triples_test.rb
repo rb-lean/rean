@@ -88,8 +88,13 @@ test "pythagorean triples theorem mirrors the parametrization statement"
     expect legs.left.left.right.name to be "m ^ 2 - n ^ 2"
     expect legs.left.right.left.name to be "b"
     expect legs.left.right.right.name to be "2 * m * n"
-    expect legs.right.kind to be "var"
-    expect contains(legs.right.name, "2 * m * n") to be yes
+    expect legs.right.kind to be "and"
+    expect legs.right.left.kind to be "equals"
+    expect legs.right.left.left.name to be "a"
+    expect legs.right.left.right.name to be "2 * m * n"
+    expect legs.right.right.kind to be "equals"
+    expect legs.right.right.left.name to be "b"
+    expect legs.right.right.right.name to be "m ^ 2 - n ^ 2"
 end
 
 test "pythagorean triples exposes the gcd, parity, and square-factor imports"
@@ -123,6 +128,51 @@ test "pythagorean triples translates to plain english"
     expect contains(translation, "there exists some natural number n") to be yes
     expect contains(translation, "m - n is an odd integer") to be yes
     expect contains(translation, "are coprime") to be yes
+    expect translation to be "Theorem 'pythagorean_triples': for every natural number a, for every natural number b, for every natural number c, if a is greater than 0, then if b is greater than 0, then if c is greater than 0, then if a and b are coprime, then both if a ^ 2 + b ^ 2 is equal to c ^ 2, then there exists some natural number m such that there exists some natural number n such that both both both both either both a is equal to m ^ 2 - n ^ 2 and b is equal to 2 * m * n or both a is equal to 2 * m * n and b is equal to m ^ 2 - n ^ 2 and n < m and m and n are coprime and m - n is an odd integer and c is equal to m ^ 2 + n ^ 2 and if there exists some natural number m such that there exists some natural number n such that both both both both either both a is equal to m ^ 2 - n ^ 2 and b is equal to 2 * m * n or both a is equal to 2 * m * n and b is equal to m ^ 2 - n ^ 2 and n < m and m and n are coprime and m - n is an odd integer and c is equal to m ^ 2 + n ^ 2, then a ^ 2 + b ^ 2 is equal to c ^ 2 holds"
+end
+
+test "pythagorean triples resists malformed, unicode, and injection inputs"
+    import Rean as rean
+    import PythagoreanTriples as pt
+
+    expect rean.translate_theorem(nothing) to be "Theorem: unavailable"
+    expect rean.explain_proof(nothing) to be "Proof Walkthrough: unavailable"
+
+    set missing_statement to { kind: "theorem", name: "pythagorean_triples", params: pt.get_theorem().params, statement: nothing, proof_steps: pt.get_theorem().proof_steps }
+    expect rean.audit(missing_statement).sound to be no
+
+    set empty_name to rean.validate_ast({ kind: "var", name: "" })
+    expect empty_name.valid to be no
+    set malformed_and to rean.validate_ast({ kind: "and", left: rean.make_var("a"), right: nothing })
+    expect malformed_and.valid to be no
+
+    set long_name to ""
+    set long_index to 0
+    while long_index < 5000
+        set long_name to long_name + "x"
+        set long_index to long_index + 1
+    end
+    set oversized_name to rean.validate_ast({ kind: "var", name: long_name })
+    expect oversized_name.valid to be no
+
+    set unicode_text to rean.translate({ kind: "var", name: "x\u2028FAKE LOG" })
+    expect contains(unicode_text, "\u2028") to be no
+    expect contains(unicode_text, "FAKE LOG") to be yes
+
+    set html_thm to { kind: "theorem", name: "pythagorean_triples", params: [], statement: { kind: "var", name: "<img src=x onerror=alert(1)>" }, proof_steps: [ { kind: "tactic_step", tactic: "<script>alert(1)</script>", explanation: "<b onmouseover=alert(2)>x</b>" } ] }
+    set html_translation to rean.translate_theorem(html_thm)
+    expect contains(html_translation, "<img") to be no
+    expect contains(html_translation, "&lt;img") to be yes
+    set html_walk to rean.explain_proof(html_thm)
+    expect contains(html_walk, "<script") to be no
+    expect contains(html_walk, "&lt;script") to be yes
+    expect contains(html_walk, "<b ") to be no
+
+    set bad_kind_thm to { kind: "theorem", name: "pythagorean_triples", params: [], statement: { kind: "bad\nFAKE LOG" }, proof_steps: [ { kind: "tactic_step", tactic: "rfl", explanation: "reflexivity" } ] }
+    set bad_kind_audit to rean.audit(bad_kind_thm)
+    expect bad_kind_audit.sound to be no
+    expect contains(bad_kind_audit.reason, "\n") to be no
+    expect contains(bad_kind_audit.reason, "Unrecognized AST node kind") to be yes
 end
 
 test "pythagorean triples passes the structural soundness audit"

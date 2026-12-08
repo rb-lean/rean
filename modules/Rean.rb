@@ -137,7 +137,9 @@ module Rean
             give back ""
         end
         set out to regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
-        give back regex_replace(out, "\\p" + "{" + "Cf" + "}", " ")
+        set out to regex_replace(out, "\\p" + "{" + "Cf" + "}", " ")
+        set out to regex_replace(out, "<([A-Za-z!/][^>]{0,512})>", "&lt;$1&gt;")
+        give back regex_replace(out, "<([A-Za-z!/])", "&lt;$1")
     end
 
     to _text_size(value)
@@ -221,6 +223,141 @@ module Rean
             give back "the greatest common divisor of " + left_text + " and " + _binary_right_text
         end
         give back left_text + " divides " + _binary_right_text
+    end
+
+    to _translate_implies(conclusion_text, premise_node, depth)
+        set premise_text to Rean._translate_depth(premise_node, depth + 1)
+        give back "if " + premise_text + ", then " + conclusion_text
+    end
+
+    to _translate_and(left_text, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        give back "both " + left_text + " and " + right_text
+    end
+
+    to _translate_or(left_text, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        give back "either " + left_text + " or " + right_text
+    end
+
+    to _translate_equals(left_text, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        give back left_text + " is equal to " + right_text
+    end
+
+    to _translate_sub(left_text, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        give back left_text + " minus " + right_text
+    end
+
+    to _translate_mul(left_text, left_is_sub, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        set left_out to left_text
+        if left_is_sub then
+            set left_out to "(" + left_text + ")"
+        end
+        set right_out to right_text
+        if right_node is not nothing and is_record(right_node) and right_node.kind is "sub" then
+            set right_out to "(" + right_text + ")"
+        end
+        give back left_out + " multiplied by " + right_out
+    end
+
+    to _translate_greater_than(left_text, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        give back left_text + " is greater than " + right_text
+    end
+
+    to _translate_less_than_or_equal(left_text, right_node, depth)
+        set right_text to Rean._translate_depth(right_node, depth + 1)
+        give back left_text + " is less than or equal to " + right_text
+    end
+
+    to _translate_element_of(element_text, set_node, depth)
+        set set_text to Rean._translate_depth(set_node, depth + 1)
+        give back element_text + " is an element of " + set_text
+    end
+
+    to _translate_app(fn_text, arg_node, depth)
+        set arg_text to Rean._translate_depth(arg_node, depth + 1)
+        give back fn_text + " applied to " + arg_text
+    end
+
+    to _translate_pow(base_text, base_node, exponent_node, depth)
+        set pow_exp to Rean._translate_depth(exponent_node, depth + 1)
+        set res to base_text + " raised to the power " + pow_exp
+        set pow_base_needs_parens to no
+        if base_node is not nothing then
+            if is_record(base_node) then
+                set pow_base_kind to base_node.kind
+                if pow_base_kind is "sum_range" or pow_base_kind is "finset_sum" or pow_base_kind is "divisor_sum" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "add" or pow_base_kind is "sub" or pow_base_kind is "mul" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "equals" or pow_base_kind is "less_than" or pow_base_kind is "less_than_or_equal" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "greater_than" or pow_base_kind is "greater_than_or_equal" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "implies" or pow_base_kind is "and" or pow_base_kind is "or" or pow_base_kind is "not" then
+                    set pow_base_needs_parens to yes
+                end
+                if pow_base_kind is "forall" or pow_base_kind is "exists" then
+                    set pow_base_needs_parens to yes
+                end
+            end
+        end
+        if exponent_node is not nothing then
+            if is_record(exponent_node) then
+                if exponent_node.kind is "const" or exponent_node.kind is "var" then
+                    if exponent_node.name is "2" then
+                        set res to base_text + " squared"
+                        if pow_base_needs_parens then
+                            set res to "the square of (" + base_text + ")"
+                        end
+                    end
+                    if exponent_node.name is "3" then
+                        set res to base_text + " cubed"
+                        if pow_base_needs_parens then
+                            set res to "the cube of (" + base_text + ")"
+                        end
+                    end
+                end
+            end
+        end
+        if not (exponent_node is not nothing and is_record(exponent_node) and (exponent_node.kind is "const" or exponent_node.kind is "var") and (exponent_node.name is "2" or exponent_node.name is "3")) then
+            if pow_base_needs_parens then
+                set res to "the value (" + base_text + ") raised to the power " + pow_exp
+            end
+        end
+        give back res
+    end
+
+    to _translate_sum(binder, domain_text, body_node, depth)
+        set body_text to Rean._translate_depth(body_node, depth + 1)
+        give back "the sum over " + _sanitize_text(binder) + " in " + domain_text + " of " + body_text
+    end
+
+    to _translate_padic(base_text, operand_node, depth)
+        set operand_text to Rean._translate_depth(operand_node, depth + 1)
+        give back "the p-adic valuation at " + base_text + " of " + operand_text
+    end
+
+    to _translate_factorial(base_text, operand_node, depth)
+        set operand_text to Rean._translate_depth(operand_node, depth + 1)
+        give back "the p-adic valuation at " + base_text + " of the factorial of " + operand_text
+    end
+
+    to _translate_floor_div(numerator_text, denominator_node, depth)
+        set denominator_text to Rean._translate_depth(denominator_node, depth + 1)
+        give back "the floor of " + numerator_text + " divided by " + denominator_text
+    end
+
+    to _translate_triangle(a_text, b_text, c_text)
+        give back "the triangle with side lengths " + a_text + ", " + b_text + ", and hypotenuse " + c_text + " forms a right triangle"
     end
 
     // Exact argument arity for the predefined predicates. A result of 0 means
@@ -382,59 +519,35 @@ module Rean
             set res to "there exists some " + exists_type + " " + _sanitize_text(node.param) + " such that " + exists_body
         end
         if node.kind is "implies" then
-            set implies_conclusion to Rean._translate_depth(node.conclusion, depth + 1)
-            set implies_premise to Rean._translate_depth(node.premise, depth + 1)
-            set res to "if " + implies_premise + ", then " + implies_conclusion
+            set res to _translate_implies(Rean._translate_depth(node.conclusion, depth + 1), node.premise, depth)
         end
         if node.kind is "and" then
-            set and_left to Rean._translate_depth(node.left, depth + 1)
-            set and_right to Rean._translate_depth(node.right, depth + 1)
-            set res to "both " + and_left + " and " + and_right
+            set res to _translate_and(Rean._translate_depth(node.left, depth + 1), node.right, depth)
         end
         if node.kind is "or" then
-            set or_left to Rean._translate_depth(node.left, depth + 1)
-            set or_right to Rean._translate_depth(node.right, depth + 1)
-            set res to "either " + or_left + " or " + or_right
+            set res to _translate_or(Rean._translate_depth(node.left, depth + 1), node.right, depth)
         end
         if node.kind is "not" then
             set not_operand to Rean._translate_depth(node.operand, depth + 1)
             set res to "it is not the case that " + not_operand
         end
         if node.kind is "equals" then
-            set equals_left to Rean._translate_depth(node.left, depth + 1)
-            set equals_right to Rean._translate_depth(node.right, depth + 1)
-            set res to equals_left + " is equal to " + equals_right
+            set res to _translate_equals(Rean._translate_depth(node.left, depth + 1), node.right, depth)
         end
         if node.kind is "sub" then
-            set sub_left to Rean._translate_depth(node.left, depth + 1)
-            set sub_right to Rean._translate_depth(node.right, depth + 1)
-            set res to sub_left + " minus " + sub_right
+            set res to _translate_sub(Rean._translate_depth(node.left, depth + 1), node.right, depth)
         end
         if node.kind is "mul" then
-            set mul_left to Rean._translate_depth(node.left, depth + 1)
-            set mul_right to Rean._translate_depth(node.right, depth + 1)
-            if node.left is not nothing and is_record(node.left) and node.left.kind is "sub" then
-                set mul_left to "(" + mul_left + ")"
-            end
-            if node.right is not nothing and is_record(node.right) and node.right.kind is "sub" then
-                set mul_right to "(" + mul_right + ")"
-            end
-            set res to mul_left + " multiplied by " + mul_right
+            set res to _translate_mul(Rean._translate_depth(node.left, depth + 1), node.left is not nothing and is_record(node.left) and node.left.kind is "sub", node.right, depth)
         end
         if node.kind is "greater_than" then
-            set gt_left to Rean._translate_depth(node.left, depth + 1)
-            set gt_right to Rean._translate_depth(node.right, depth + 1)
-            set res to gt_left + " is greater than " + gt_right
+            set res to _translate_greater_than(Rean._translate_depth(node.left, depth + 1), node.right, depth)
         end
         if node.kind is "less_than_or_equal" then
-            set le_left to Rean._translate_depth(node.left, depth + 1)
-            set le_right to Rean._translate_depth(node.right, depth + 1)
-            set res to le_left + " is less than or equal to " + le_right
+            set res to _translate_less_than_or_equal(Rean._translate_depth(node.left, depth + 1), node.right, depth)
         end
         if node.kind is "element_of" then
-            set el to Rean._translate_depth(node.element, depth + 1)
-            set st to Rean._translate_depth(node.set_expr, depth + 1)
-            set res to el + " is an element of " + st
+            set res to _translate_element_of(Rean._translate_depth(node.element, depth + 1), node.set_expr, depth)
         end
         if node.kind is "app" then
             if node.fn is not nothing then
@@ -459,9 +572,7 @@ module Rean
                 end
             end
             if res is "unknown mathematical expression" then
-                set app_fn to Rean._translate_depth(node.fn, depth + 1)
-                set app_arg to Rean._translate_depth(node.arg, depth + 1)
-                set res to app_fn + " applied to " + app_arg
+                set res to _translate_app(Rean._translate_depth(node.fn, depth + 1), node.arg, depth)
             end
         end
         if node.kind is "predicate" then
@@ -529,15 +640,11 @@ module Rean
                         give back "<invalid " + _sanitize_text(pname) + ": expected exactly 3 arguments>"
                     end
                 end
-                set side_a to _arg_text(node.a, depth)
-                set side_b to _arg_text(node.b, depth)
-                set side_c to _arg_text(node.c, depth)
                 if pargs is not nothing then
-                    set side_a to _arg_text(pargs[0], depth)
-                    set side_b to _arg_text(pargs[1], depth)
-                    set side_c to _arg_text(pargs[2], depth)
+                    set res to _translate_triangle(_arg_text(pargs[0], depth), _arg_text(pargs[1], depth), _arg_text(pargs[2], depth))
+                else
+                    set res to _translate_triangle(_arg_text(node.a, depth), _arg_text(node.b, depth), _arg_text(node.c, depth))
                 end
-                set res to "the triangle with side lengths " + side_a + ", " + side_b + ", and hypotenuse " + side_c + " forms a right triangle"
             end
             if pname is "Coprime" or pname is "Nat.Coprime" then
                 set res to _arg_text(pargs[0], depth) + " and " + _arg_text(pargs[1], depth) + " are coprime"
@@ -560,88 +667,30 @@ module Rean
             set res to "the positive divisors of " + Rean._translate_depth(node.operand, depth + 1)
         end
         if node.kind is "divisor_sum" then
-            set dom to Rean._translate_depth(node.domain, depth + 1)
-            set body to Rean._translate_depth(node.body, depth + 1)
-            set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+            set res to _translate_sum(node.binder, Rean._translate_depth(node.domain, depth + 1), node.body, depth)
         end
         if node.kind is "sum_range" then
-            set dom to Rean._translate_depth(node.domain, depth + 1)
-            set body to Rean._translate_depth(node.body, depth + 1)
-            set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+            set res to _translate_sum(node.binder, Rean._translate_depth(node.domain, depth + 1), node.body, depth)
         end
         if node.kind is "finset_sum" then
-            set dom to Rean._translate_depth(node.domain, depth + 1)
-            set body to Rean._translate_depth(node.body, depth + 1)
-            set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+            set res to _translate_sum(node.binder, Rean._translate_depth(node.domain, depth + 1), node.body, depth)
         end
         if node.kind is "padic_val" then
-            set val_base to Rean._translate_depth(node.base, depth + 1)
-            set val_operand to Rean._translate_depth(node.operand, depth + 1)
-            set res to "the p-adic valuation at " + val_base + " of " + val_operand
+            set res to _translate_padic(Rean._translate_depth(node.base, depth + 1), node.operand, depth)
         end
         if node.kind is "factorial_val" then
-            set fval_base to Rean._translate_depth(node.base, depth + 1)
-            set fval_operand to Rean._translate_depth(node.operand, depth + 1)
-            set res to "the p-adic valuation at " + fval_base + " of the factorial of " + fval_operand
+            set res to _translate_factorial(Rean._translate_depth(node.base, depth + 1), node.operand, depth)
         end
         if node.kind is "floor_div" then
-            set num to Rean._translate_depth(node.numerator, depth + 1)
-            set den to Rean._translate_depth(node.denominator, depth + 1)
-            set res to "the floor of " + num + " divided by " + den
+            set res to _translate_floor_div(Rean._translate_depth(node.numerator, depth + 1), node.denominator, depth)
         end
         if node.kind is "pow" then
-            set pow_base to Rean._translate_depth(node.base, depth + 1)
-            set pow_exp to Rean._translate_depth(node.exponent, depth + 1)
-            set res to pow_base + " raised to the power " + pow_exp
-            set pow_base_needs_parens to no
-            if node.base is not nothing then
-                if is_record(node.base) then
-                    set pow_base_kind to node.base.kind
-                    if pow_base_kind is "sum_range" or pow_base_kind is "finset_sum" or pow_base_kind is "divisor_sum" then
-                        set pow_base_needs_parens to yes
-                    end
-                    if pow_base_kind is "add" or pow_base_kind is "sub" or pow_base_kind is "mul" then
-                        set pow_base_needs_parens to yes
-                    end
-                    if pow_base_kind is "equals" or pow_base_kind is "less_than" or pow_base_kind is "less_than_or_equal" then
-                        set pow_base_needs_parens to yes
-                    end
-                    if pow_base_kind is "greater_than" or pow_base_kind is "greater_than_or_equal" then
-                        set pow_base_needs_parens to yes
-                    end
-                    if pow_base_kind is "implies" or pow_base_kind is "and" or pow_base_kind is "or" or pow_base_kind is "not" then
-                        set pow_base_needs_parens to yes
-                    end
-                    if pow_base_kind is "forall" or pow_base_kind is "exists" then
-                        set pow_base_needs_parens to yes
-                    end
-                end
-            end
-            if node.exponent is not nothing then
-                if is_record(node.exponent) then
-                    if node.exponent.kind is "const" or node.exponent.kind is "var" then
-                        if node.exponent.name is "2" then
-                            set res to pow_base + " squared"
-                            if pow_base_needs_parens then
-                                set res to "the square of (" + pow_base + ")"
-                            end
-                        end
-                        if node.exponent.name is "3" then
-                            set res to pow_base + " cubed"
-                            if pow_base_needs_parens then
-                                set res to "the cube of (" + pow_base + ")"
-                            end
-                        end
-                    end
-                end
-            end
-            if not (node.exponent is not nothing and is_record(node.exponent) and (node.exponent.kind is "const" or node.exponent.kind is "var") and (node.exponent.name is "2" or node.exponent.name is "3")) then
-                if pow_base_needs_parens then
-                    set res to "the value (" + pow_base + ") raised to the power " + pow_exp
-                end
-            end
+            set res to _translate_pow(Rean._translate_depth(node.base, depth + 1), node.base, node.exponent, depth)
         end
 
+        if _translate_visits > 10000 then
+            give back "<maximum AST node budget exceeded>"
+        end
         set _translate_text_total to _translate_text_total + length(res)
         if _translate_text_total > 1048576 then
             give back "<maximum translation size exceeded>"
@@ -787,7 +836,7 @@ module Rean
             end
             set k to current.kind
             if not _is_valid_kind(k) then
-                give back { valid: no, error: "Unrecognized AST node kind: " + to_text(k) }
+                give back { valid: no, error: "Unrecognized AST node kind: " + _sanitize_text(to_text(k)) }
             end
 
             set text_total to text_total + _text_size(current.name) + _text_size(current.param) + _text_size(current.type) + _text_size(current.binder) + _text_size(current.target) + _text_size(current.a) + _text_size(current.b) + _text_size(current.c)
@@ -960,11 +1009,11 @@ module Rean
                             give back { valid: no, error: "Malformed predicate node: args must be a list" }
                         end
                         if not (length(current.args) is expected_arity) then
-                            give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly " + to_text(expected_arity) + " arguments" }
+                            give back { valid: no, error: "Malformed predicate node: " + _sanitize_text(current.name) + " requires exactly " + to_text(expected_arity) + " arguments" }
                         end
                     else
                         if current.name is "Dvd" or current.name is "Nat.dvd" or current.name is "Nat.Dvd" or current.name is "Gcd" or current.name is "Nat.gcd" or current.name is "Coprime" or current.name is "Nat.Coprime" or current.name is "ModEq" or current.name is "Nat.ModEq" then
-                            give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly " + to_text(expected_arity) + " arguments" }
+                            give back { valid: no, error: "Malformed predicate node: " + _sanitize_text(current.name) + " requires exactly " + to_text(expected_arity) + " arguments" }
                         end
                     end
                 end
@@ -1109,7 +1158,7 @@ module Rean
 
         set ast_check to validate_ast(thm.statement)
         if not ast_check.valid then
-            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Invalid theorem statement AST: " + ast_check.error }
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: _sanitize_text("Invalid theorem statement AST: " + to_text(ast_check.error)) }
         end
 
         if thm.proof_steps is nothing or not is_list(thm.proof_steps) or length(thm.proof_steps) is 0 then
@@ -1267,7 +1316,7 @@ module Rean
 
         set guarded to Rean._serialize_ast_checked(node)
         if not guarded.ok then
-            give back { ok: no, reason: "AST failed validation before round-trip: " + guarded.error }
+            give back { ok: no, reason: _sanitize_text("AST failed validation before round-trip: " + to_text(guarded.error)) }
         end
 
         set before_text to guarded.text
@@ -1280,7 +1329,7 @@ module Rean
 
         set restored_check to validate_ast(restored)
         if not restored_check.valid then
-            give back { ok: no, reason: "Round-tripped AST failed validation: " + restored_check.error }
+            give back { ok: no, reason: _sanitize_text("Round-tripped AST failed validation: " + to_text(restored_check.error)) }
         end
 
         set after_text to json.stringify(restored)

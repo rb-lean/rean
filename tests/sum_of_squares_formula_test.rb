@@ -315,11 +315,9 @@ test "sum of squares translation resists injection and is html-escapable"
 
     set html_thm to { kind: "theorem", name: "sum_of_squares_formula", params: [], statement: { kind: "var", name: "<img src=x onerror=alert(1)>" }, proof_steps: [] }
     set translated to rean.translate_theorem(html_thm)
-    expect contains(translated, "<img") to be yes
-    set escaped to rean.escape_html(translated)
-    expect contains(escaped, "<img") to be no
-    expect contains(escaped, "&lt;img") to be yes
-    expect contains(escaped, "&gt;") to be yes
+    expect contains(translated, "<img") to be no
+    expect contains(translated, "&lt;img") to be yes
+    expect contains(translated, "&gt;") to be yes
 end
 
 test "sum of squares roundtrip helpers reject empty, malformed, and oversized inputs"

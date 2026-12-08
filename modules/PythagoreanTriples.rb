@@ -79,10 +79,8 @@ module PythagoreanTriples
         give back make_equals(make_var("c"), make_var("m ^ 2 + n ^ 2"))
     end
 
-    // The first leg ordering is kept fully structural.  The swapped ordering is
-    // an atomic proposition because the translator evaluates the right operand
-    // of a binary connective after the left one, so a second structural `and`
-    // on the right of the `or` would overwrite the already-computed left text.
+    // Both leg orderings are represented structurally so the AST validates the
+    // individual equalities instead of trusting an opaque prose variable.
     to get_ordered_legs()
         set difference to get_param_leg_difference()
         set product to get_param_leg_product()
@@ -90,7 +88,9 @@ module PythagoreanTriples
     end
 
     to get_swapped_legs()
-        give back { kind: "var", name: "a is equal to 2 * m * n and b is equal to m ^ 2 - n ^ 2" }
+        set product to get_param_swapped_product()
+        set difference to get_param_swapped_difference()
+        give back make_and(product, difference)
     end
 
     to get_leg_disjunction()
@@ -101,8 +101,7 @@ module PythagoreanTriples
     // ((a = m^2 - n^2 ∧ b = 2*m*n) ∨ (a = 2*m*n ∧ b = m^2 - n^2)) ∧
     // c = m^2 + n^2
     //
-    // The conjunction is left-associated so that every right operand is a
-    // single node, avoiding the same translator right-operand interaction.
+    // The conjunction is left-associated to mirror the Lean statement.
     to get_parametrization_conditions()
         set less_than to { kind: "var", name: "n < m" }
         set coprime to make_predicate("Nat.Coprime", [ make_var("m"), make_var("n") ])
