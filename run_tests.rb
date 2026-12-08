@@ -24,6 +24,7 @@ import GeometricSeries as geometric
 import SumOfSquaresFormula as sos
 import PythagoreanTriples as pyth_triples
 import SqrtPrimeIrrational as sqrt_prime
+import EuclideanDivision as euclidean_division
 
 say "=== Running Rean Test Suite ==="
 
@@ -1899,5 +1900,192 @@ expect contains(sqrt_prime_lean_src, "sorry") to be no
 expect contains(sqrt_prime_lean_src, "admit") to be no
 expect contains(sqrt_prime_lean_src, "sorryAx") to be no
 expect files_read("modules/SqrtPrimeIrrational.rb") to be files_read("theorems/sqrt_prime_irrational.rb")
+
+// 17. Euclidean Division Algorithm Translation, Proof & AST Roundtrip
+say "[17/17] Testing the Euclidean division algorithm..."
+set euclidean_thm to euclidean_division.get_theorem()
+set euclidean_trans to rean.translate_theorem(euclidean_thm)
+say "  Translation: " + euclidean_trans
+say rean.explain_proof(euclidean_thm)
+set euclidean_roundtrip to euclidean_division.verify_roundtrip()
+say "  AST roundtrip: " + euclidean_roundtrip.reason
+
+expect euclidean_thm.kind to be "theorem"
+expect euclidean_thm.name to be "euclidean_division"
+expect euclidean_thm.params[0] to be "a : Nat"
+expect euclidean_thm.params[1] to be "b : Nat"
+expect is_list(euclidean_thm.proof_steps) to be yes
+expect length(euclidean_thm.proof_steps) to be 4
+expect euclidean_thm.proof_steps[0].tactic to be "intro a b hb"
+expect contains(euclidean_thm.proof_steps[1].tactic, "a / b") to be yes
+expect contains(euclidean_thm.proof_steps[2].tactic, "Nat.div_add_mod") to be yes
+expect contains(euclidean_thm.proof_steps[3].tactic, "Nat.mod_lt") to be yes
+
+set euclidean_stmt to euclidean_thm.statement
+expect euclidean_stmt.kind to be "forall"
+expect euclidean_stmt.param to be "a"
+expect euclidean_stmt.type to be "Nat"
+expect euclidean_stmt.body.kind to be "forall"
+expect euclidean_stmt.body.param to be "b"
+expect euclidean_stmt.body.type to be "Nat"
+set euclidean_implication to euclidean_stmt.body.body
+expect euclidean_implication.kind to be "implies"
+expect euclidean_implication.premise.kind to be "greater_than"
+expect euclidean_implication.premise.left.name to be "b"
+expect euclidean_implication.premise.right.name to be "0"
+set euclidean_exists_q to euclidean_implication.conclusion
+expect euclidean_exists_q.kind to be "exists"
+expect euclidean_exists_q.param to be "q"
+expect euclidean_exists_q.type to be "Nat"
+set euclidean_exists_r to euclidean_exists_q.body
+expect euclidean_exists_r.kind to be "exists"
+expect euclidean_exists_r.param to be "r"
+expect euclidean_exists_r.type to be "Nat"
+set euclidean_both to euclidean_exists_r.body
+expect euclidean_both.kind to be "and"
+expect euclidean_both.left.kind to be "equals"
+expect euclidean_both.left.left.name to be "a"
+expect euclidean_both.left.right.name to be "b * q + r"
+expect euclidean_both.right.kind to be "greater_than"
+expect euclidean_both.right.left.name to be "b"
+expect euclidean_both.right.right.name to be "r"
+
+set euclidean_quotient to euclidean_division.get_quotient_witness()
+expect euclidean_quotient.kind to be "var"
+expect euclidean_quotient.name to be "a / b"
+set euclidean_remainder to euclidean_division.get_remainder_witness()
+expect euclidean_remainder.kind to be "var"
+expect euclidean_remainder.name to be "a % b"
+set euclidean_witness_decomposition to euclidean_division.get_witness_decomposition()
+expect euclidean_witness_decomposition.kind to be "equals"
+expect euclidean_witness_decomposition.right.name to be "b * (a / b) + a % b"
+expect rean.validate_ast(euclidean_witness_decomposition).valid to be yes
+
+set euclidean_divisor_invariant to euclidean_division.get_divisor_nonzero_invariant()
+expect euclidean_divisor_invariant.kind to be "greater_than"
+expect euclidean_divisor_invariant.left.name to be "b"
+expect euclidean_divisor_invariant.right.name to be "0"
+set euclidean_bound_invariant to euclidean_division.get_remainder_bound_invariant()
+expect euclidean_bound_invariant.kind to be "greater_than"
+expect euclidean_bound_invariant.left.name to be "b"
+expect euclidean_bound_invariant.right.name to be "r"
+set euclidean_residual_invariant to euclidean_division.get_residual_invariant()
+expect euclidean_residual_invariant.kind to be "greater_than"
+expect euclidean_residual_invariant.left.name to be "b"
+expect euclidean_residual_invariant.right.name to be "r"
+set euclidean_invariants to euclidean_division.get_invariants()
+expect euclidean_invariants.kind to be "and"
+expect euclidean_invariants.left.kind to be "greater_than"
+expect euclidean_invariants.right.kind to be "greater_than"
+set euclidean_invariant_report to euclidean_division.verify_invariants()
+expect euclidean_invariant_report.ok to be yes
+expect euclidean_invariant_report.divisor_nonzero to be yes
+expect euclidean_invariant_report.remainder_bound to be yes
+expect euclidean_invariant_report.decomposition to be yes
+expect contains(euclidean_invariant_report.reason, "divisor-nonzero") to be yes
+expect contains(euclidean_invariant_report.reason, "remainder bound") to be yes
+
+set euclidean_unique_thm to euclidean_division.get_uniqueness_theorem()
+expect euclidean_unique_thm.kind to be "theorem"
+expect euclidean_unique_thm.name to be "euclidean_division_unique"
+expect euclidean_unique_thm.params[0] to be "a : Nat"
+expect euclidean_unique_thm.params[1] to be "b : Nat"
+expect euclidean_unique_thm.params[2] to be "q1 : Nat"
+expect euclidean_unique_thm.params[3] to be "r1 : Nat"
+expect euclidean_unique_thm.params[4] to be "q2 : Nat"
+expect euclidean_unique_thm.params[5] to be "r2 : Nat"
+expect length(euclidean_unique_thm.proof_steps) to be 8
+expect euclidean_unique_thm.proof_steps[0].tactic to be "intro a b q1 r1 q2 r2 hb h1 h2"
+expect contains(euclidean_unique_thm.proof_steps[3].tactic, "Nat.div_eq_of_lt_le") to be yes
+expect contains(euclidean_unique_thm.proof_steps[5].tactic, "Nat.div_add_mod") to be yes
+expect contains(euclidean_unique_thm.proof_steps[7].tactic, "hq1.trans hq2.symm") to be yes
+set euclidean_unique_stmt to euclidean_unique_thm.statement
+expect euclidean_unique_stmt.kind to be "forall"
+expect euclidean_unique_stmt.param to be "a"
+expect euclidean_unique_stmt.body.param to be "b"
+expect euclidean_unique_stmt.body.body.param to be "q1"
+expect euclidean_unique_stmt.body.body.body.param to be "r1"
+expect euclidean_unique_stmt.body.body.body.body.param to be "q2"
+expect euclidean_unique_stmt.body.body.body.body.body.param to be "r2"
+set euclidean_unique_implication to euclidean_unique_stmt.body.body.body.body.body.body
+expect euclidean_unique_implication.kind to be "implies"
+expect euclidean_unique_implication.premise.kind to be "greater_than"
+expect euclidean_unique_implication.premise.left.name to be "b"
+expect euclidean_unique_implication.premise.right.name to be "0"
+set euclidean_h1_implication to euclidean_unique_implication.conclusion
+expect euclidean_h1_implication.kind to be "implies"
+expect euclidean_h1_implication.premise.kind to be "and"
+expect euclidean_h1_implication.premise.left.right.name to be "b * q1 + r1"
+expect euclidean_h1_implication.premise.right.right.name to be "r1"
+set euclidean_h2_implication to euclidean_h1_implication.conclusion
+expect euclidean_h2_implication.kind to be "implies"
+expect euclidean_h2_implication.premise.left.right.name to be "b * q2 + r2"
+expect euclidean_h2_implication.premise.right.right.name to be "r2"
+set euclidean_conclusion to euclidean_h2_implication.conclusion
+expect euclidean_conclusion.kind to be "and"
+expect euclidean_conclusion.left.left.name to be "q1"
+expect euclidean_conclusion.left.right.name to be "q2"
+expect euclidean_conclusion.right.left.name to be "r1"
+expect euclidean_conclusion.right.right.name to be "r2"
+
+expect contains(euclidean_trans, "for every natural number a") to be yes
+expect contains(euclidean_trans, "for every natural number b") to be yes
+expect contains(euclidean_trans, "if b is greater than 0") to be yes
+expect contains(euclidean_trans, "there exists some natural number q") to be yes
+expect contains(euclidean_trans, "there exists some natural number r") to be yes
+expect contains(euclidean_trans, "a is equal to b * q + r") to be yes
+expect contains(euclidean_trans, "b is greater than r") to be yes
+set euclidean_unique_trans to rean.translate_theorem(euclidean_unique_thm)
+expect contains(euclidean_unique_trans, "euclidean_division_unique") to be yes
+expect contains(euclidean_unique_trans, "q1 is equal to q2") to be yes
+expect contains(euclidean_unique_trans, "r1 is equal to r2") to be yes
+
+set euclidean_audit to rean.audit(euclidean_thm)
+expect euclidean_audit.sound to be yes
+expect euclidean_audit.kernel_verified to be no
+expect euclidean_audit.verification to be "structural"
+expect contains(euclidean_audit.reason, "euclidean_division") to be yes
+expect contains(euclidean_audit.reason, "structural") to be yes
+set euclidean_unique_audit to rean.audit(euclidean_unique_thm)
+expect euclidean_unique_audit.sound to be yes
+expect contains(euclidean_unique_audit.reason, "euclidean_division_unique") to be yes
+
+set euclidean_walk to rean.explain_proof(euclidean_thm)
+expect contains(euclidean_walk, "intro a b hb") to be yes
+expect contains(euclidean_walk, "a / b, a % b") to be yes
+expect contains(euclidean_walk, "Nat.div_add_mod") to be yes
+expect contains(euclidean_walk, "Nat.mod_lt") to be yes
+expect contains(euclidean_walk, "Q.E.D.") to be yes
+set euclidean_unique_walk to rean.explain_proof(euclidean_unique_thm)
+expect contains(euclidean_unique_walk, "rcases h1") to be yes
+expect contains(euclidean_unique_walk, "rcases h2") to be yes
+expect contains(euclidean_unique_walk, "Nat.div_eq_of_lt_le") to be yes
+expect contains(euclidean_unique_walk, "Nat.div_add_mod") to be yes
+expect contains(euclidean_unique_walk, "Q.E.D.") to be yes
+
+expect euclidean_roundtrip.ok to be yes
+expect euclidean_roundtrip.ast.kind to be "forall"
+expect contains(euclidean_roundtrip.reason, "preserved") to be yes
+set euclidean_unique_roundtrip to euclidean_division.verify_uniqueness_roundtrip()
+expect euclidean_unique_roundtrip.ok to be yes
+expect euclidean_unique_roundtrip.ast.kind to be "forall"
+expect rean.verify_roundtrip_ast(euclidean_division.get_statement()).ok to be yes
+expect rean.verify_roundtrip_ast(euclidean_division.get_uniqueness_statement()).ok to be yes
+
+set euclidean_lean_src to files_read("lean/euclidean_division.lean")
+expect contains(euclidean_lean_src, "theorem euclidean_division_exists") to be yes
+expect contains(euclidean_lean_src, "theorem euclidean_division_unique") to be yes
+expect contains(euclidean_lean_src, "theorem euclidean_division_exists_unique") to be yes
+expect contains(euclidean_lean_src, "theorem euclidean_division ") to be yes
+expect contains(euclidean_lean_src, "Nat.div_add_mod") to be yes
+expect contains(euclidean_lean_src, "Nat.mod_lt") to be yes
+expect contains(euclidean_lean_src, "Nat.div_eq_of_lt_le") to be yes
+expect contains(euclidean_lean_src, "#print axioms euclidean_division") to be yes
+expect contains(euclidean_lean_src, "sorry") to be no
+expect contains(euclidean_lean_src, "admit") to be no
+expect contains(euclidean_lean_src, "sorryAx") to be no
+expect contains(euclidean_lean_src, "native_decide") to be no
+expect contains(euclidean_lean_src, "implemented_by") to be no
+expect files_read("modules/EuclideanDivision.rb") to be files_read("theorems/euclidean_division.rb")
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="
