@@ -21,6 +21,7 @@ import LegendreFormula as legendre
 import EuclidLemma as euclid_lemma
 import GeometricSeries as geometric
 import SumOfSquaresFormula as sos
+import PythagoreanTriples as pyth_triples
 
 say "=== Running Rean Test Suite ==="
 
@@ -499,6 +500,43 @@ expect rean.deserialize_ast(nothing).ok to be no
 expect rean.deserialize_ast("[]").ok to be no
 expect rean.deserialize_ast("null").ok to be no
 
+// 13e. Primitive Pythagorean Triples Translation, Proof & AST Roundtrip
+say "[13e/16] Testing primitive Pythagorean triples..."
+set pyth_triples_thm to pyth_triples.get_theorem()
+set pyth_triples_trans to rean.translate_theorem(pyth_triples_thm)
+say "  Translation: " + pyth_triples_trans
+say rean.explain_proof(pyth_triples_thm)
+set pyth_triples_roundtrip to pyth_triples.verify_roundtrip()
+say "  AST roundtrip: " + pyth_triples_roundtrip.reason
+
+expect pyth_triples_thm.name to be "pythagorean_triples"
+expect pyth_triples_thm.params[0] to be "a : Nat"
+expect pyth_triples_thm.params[1] to be "b : Nat"
+expect pyth_triples_thm.params[2] to be "c : Nat"
+expect pyth_triples_thm.params[3] to be "ha : 0 < a"
+expect pyth_triples_thm.params[4] to be "hb : 0 < b"
+expect pyth_triples_thm.params[5] to be "hc : 0 < c"
+expect pyth_triples_thm.params[6] to be "hcop : Nat.Coprime a b"
+
+set pyth_triples_imports to pyth_triples.get_imports()
+expect is_list(pyth_triples_imports) to be yes
+expect length(pyth_triples_imports) to be 7
+expect contains(pyth_triples_imports[0], "Init.Data.Nat.Gcd") to be yes
+expect contains(pyth_triples_imports[1], "Init.Data.Nat.Coprime") to be yes
+expect contains(pyth_triples_imports[2], "Init.Grind") to be yes
+expect pyth_triples_imports[3] to be "PythagoreanTriples.Even"
+expect pyth_triples_imports[4] to be "PythagoreanTriples.Odd"
+expect pyth_triples_imports[5] to be "Nat.mul_self_inj"
+expect pyth_triples_imports[6] to be "Nat.Coprime.eq_one_of_dvd"
+
+set pyth_triples_lemmas to pyth_triples.get_lemmas()
+expect is_list(pyth_triples_lemmas) to be yes
+expect length(pyth_triples_lemmas) to be 4
+expect contains(pyth_triples_lemmas[0].tactic, "even_or_odd") to be yes
+expect contains(pyth_triples_lemmas[1].tactic, "Nat.mul_self_inj") to be yes
+expect contains(pyth_triples_lemmas[2].tactic, "Nat.Coprime.eq_one_of_dvd") to be yes
+expect contains(pyth_triples_lemmas[3].tactic, "Nat.sub_add_cancel") to be yes
+
 // 14. Soundness Audit
 say "[14/15] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
@@ -520,6 +558,7 @@ set audit_legendre to rean.audit(legendre_thm)
 set audit_euclid_lemma to rean.audit(euclid_lemma_thm)
 set audit_geometric to rean.audit(geometric_thm)
 set audit_sos to rean.audit(sos_thm)
+set audit_pyth_triples to rean.audit(pyth_triples_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -539,6 +578,7 @@ say "  Legendre formula audit: " + audit_legendre.reason
 say "  Euclid lemma audit: " + audit_euclid_lemma.reason
 say "  Geometric series audit: " + audit_geometric.reason
 say "  Sum of squares audit: " + audit_sos.reason
+say "  Pythagorean triples audit: " + audit_pyth_triples.reason
 
 // 15. Hard assertions: the gate must fail on any regression
 say "[15/15] Running hard assertions..."
@@ -1519,6 +1559,54 @@ expect contains(sos_lean_src, "ofReduceBool") to be no
 
 expect files_read("modules/SumOfSquaresFormula.rb") to be files_read("theorems/sum_of_squares_formula.rb")
 
+set pyth_triples_audit to rean.audit(pyth_triples_thm)
+expect pyth_triples_audit.sound to be yes
+expect pyth_triples_audit.kernel_verified to be no
+expect pyth_triples_audit.verification to be "structural"
+expect contains(pyth_triples_audit.reason, "pythagorean_triples") to be yes
+expect contains(pyth_triples_audit.reason, "structural") to be yes
+
+set pyth_triples_stmt to pyth_triples_thm.statement
+expect pyth_triples_stmt.kind to be "forall"
+expect pyth_triples_stmt.param to be "a"
+expect pyth_triples_stmt.type to be "Nat"
+expect pyth_triples_stmt.body.param to be "b"
+expect pyth_triples_stmt.body.body.param to be "c"
+expect pyth_triples_stmt.body.body.body.premise.kind to be "greater_than"
+expect pyth_triples_stmt.body.body.body.conclusion.conclusion.conclusion.premise.kind to be "predicate"
+expect pyth_triples_stmt.body.body.body.conclusion.conclusion.conclusion.premise.name to be "Nat.Coprime"
+
+set pyth_triples_walk to rean.explain_proof(pyth_triples_thm)
+expect contains(pyth_triples_walk, "constructor") to be yes
+expect contains(pyth_triples_walk, "not_both_even") to be yes
+expect contains(pyth_triples_walk, "not_both_odd") to be yes
+expect contains(pyth_triples_walk, "even_or_odd") to be yes
+expect contains(pyth_triples_walk, "coprime_mul_eq_sq") to be yes
+expect contains(pyth_triples_walk, "Nat.mul_self_inj") to be yes
+expect contains(pyth_triples_walk, "Nat.Coprime.eq_one_of_dvd") to be yes
+expect contains(pyth_triples_walk, "Nat.sub_add_cancel") to be yes
+expect contains(pyth_triples_walk, "grind") to be yes
+expect contains(pyth_triples_walk, "Q.E.D.") to be yes
+
+set pyth_triples_lean_src to files_read("lean/pythagorean_triples.lean")
+expect contains(pyth_triples_lean_src, "def Even") to be yes
+expect contains(pyth_triples_lean_src, "def Odd") to be yes
+expect contains(pyth_triples_lean_src, "theorem pythagorean_triples") to be yes
+expect contains(pyth_triples_lean_src, "Nat.Coprime") to be yes
+expect contains(pyth_triples_lean_src, "Nat.mul_self_inj") to be yes
+expect contains(pyth_triples_lean_src, "Nat.Coprime.eq_one_of_dvd") to be yes
+expect contains(pyth_triples_lean_src, "Nat.sub_add_cancel") to be yes
+expect contains(pyth_triples_lean_src, "grind") to be yes
+expect contains(pyth_triples_lean_src, "#print axioms pythagorean_triples") to be yes
+expect contains(pyth_triples_lean_src, "Lean.collectAxioms") to be yes
+expect contains(pyth_triples_lean_src, "unexpected axioms") to be yes
+expect contains(pyth_triples_lean_src, "sorry") to be no
+expect contains(pyth_triples_lean_src, "admit") to be no
+expect contains(pyth_triples_lean_src, "sorryAx") to be no
+expect contains(pyth_triples_lean_src, "native_decide") to be no
+expect contains(pyth_triples_lean_src, "implemented_by") to be no
+expect files_read("modules/PythagoreanTriples.rb") to be files_read("theorems/pythagorean_triples.rb")
+
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
@@ -1531,6 +1619,7 @@ expect rean.verify_roundtrip_ast(geometric_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(geometric_ratio_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(sos_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(sos_div_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(pyth_triples_thm.statement).ok to be yes
 
 // Constructive Chinese Remainder Theorem source and AST roundtrips
 set crt_thm_lean_src to files_read("lean/chinese_remainder_theorem.lean")
