@@ -22,6 +22,7 @@ import EuclidLemma as euclid_lemma
 import GeometricSeries as geometric
 import SumOfSquaresFormula as sos
 import PythagoreanTriples as pyth_triples
+import SqrtPrimeIrrational as sqrt_prime
 
 say "=== Running Rean Test Suite ==="
 
@@ -1668,5 +1669,98 @@ set crt_thm_ledger to files_read("docs/OUT_OF_SCOPE_FINDINGS_LEDGER.md")
 expect contains(crt_thm_ledger, "[BLOCKED_BY_CORE]") to be yes
 expect contains(crt_thm_ledger, "ChineseRemainderTheorem") to be yes
 expect contains(crt_thm_ledger, "mod") to be yes
+
+
+// 16. Irrationality of the Square Root of a Prime Translation, Proof & AST Roundtrip
+say "[16/16] Testing irrationality of the square root of a prime..."
+set sqrt_prime_thm to sqrt_prime.get_theorem()
+set sqrt_prime_trans to rean.translate_theorem(sqrt_prime_thm)
+say "  Translation: " + sqrt_prime_trans
+say rean.explain_proof(sqrt_prime_thm)
+set sqrt_prime_roundtrip to sqrt_prime.verify_roundtrip()
+say "  AST roundtrip: " + sqrt_prime_roundtrip.reason
+
+expect sqrt_prime_thm.name to be "sqrt_prime_irrational"
+expect sqrt_prime_thm.params[0] to be "p : Nat"
+expect sqrt_prime_thm.params[1] to be "hp : Nat.Prime p"
+set sqrt_prime_stmt to sqrt_prime_thm.statement
+expect sqrt_prime_stmt.kind to be "forall"
+expect sqrt_prime_stmt.param to be "p"
+expect sqrt_prime_stmt.type to be "Nat"
+expect sqrt_prime_stmt.body.kind to be "implies"
+expect sqrt_prime_stmt.body.premise.kind to be "predicate"
+expect sqrt_prime_stmt.body.premise.name to be "Prime"
+expect sqrt_prime_stmt.body.premise.args[0].name to be "p"
+expect sqrt_prime_stmt.body.conclusion.kind to be "not"
+set sqrt_prime_exists_a to sqrt_prime_stmt.body.conclusion.operand
+expect sqrt_prime_exists_a.kind to be "exists"
+expect sqrt_prime_exists_a.param to be "a"
+set sqrt_prime_exists_b to sqrt_prime_exists_a.body
+expect sqrt_prime_exists_b.kind to be "exists"
+expect sqrt_prime_exists_b.param to be "b"
+set sqrt_prime_conjunction to sqrt_prime_exists_b.body
+expect sqrt_prime_conjunction.kind to be "and"
+expect sqrt_prime_conjunction.left.kind to be "and"
+expect sqrt_prime_conjunction.left.left.kind to be "predicate"
+expect sqrt_prime_conjunction.left.left.name to be "Nat.Coprime"
+expect sqrt_prime_conjunction.left.left.args[0].name to be "a"
+expect sqrt_prime_conjunction.left.left.args[1].name to be "b"
+expect sqrt_prime_conjunction.left.right.kind to be "greater_than"
+expect sqrt_prime_conjunction.left.right.left.name to be "b"
+expect sqrt_prime_conjunction.left.right.right.name to be "0"
+expect sqrt_prime_conjunction.right.kind to be "equals"
+expect sqrt_prime_conjunction.right.left.name to be "a*a"
+expect sqrt_prime_conjunction.right.right.name to be "p*b*b"
+
+expect sqrt_prime_roundtrip.ok to be yes
+set sqrt_prime_audit to rean.audit(sqrt_prime_thm)
+expect sqrt_prime_audit.sound to be yes
+expect sqrt_prime_audit.kernel_verified to be no
+expect sqrt_prime_audit.verification to be "structural"
+expect contains(sqrt_prime_audit.reason, "sqrt_prime_irrational") to be yes
+expect contains(sqrt_prime_trans, "for every natural number p") to be yes
+expect contains(sqrt_prime_trans, "p is a prime number") to be yes
+expect contains(sqrt_prime_trans, "a and b are coprime") to be yes
+expect contains(sqrt_prime_trans, "b is greater than 0") to be yes
+expect contains(sqrt_prime_trans, "a*a is equal to p*b*b") to be yes
+
+set sqrt_prime_walk to rean.explain_proof(sqrt_prime_thm)
+expect contains(sqrt_prime_walk, "Nat.Coprime a b") to be yes
+expect contains(sqrt_prime_walk, "euclid_lemma") to be yes
+expect contains(sqrt_prime_walk, "Nat.mul_left_cancel") to be yes
+expect contains(sqrt_prime_walk, "Nat.dvd_gcd") to be yes
+expect contains(sqrt_prime_walk, "Nat.dvd_one") to be yes
+expect contains(sqrt_prime_walk, "omega") to be yes
+expect contains(sqrt_prime_walk, "Q.E.D.") to be yes
+
+set sqrt_prime_general_thm to sqrt_prime.get_general_theorem()
+expect sqrt_prime_general_thm.name to be "sqrt_prime_irrational_general"
+set sqrt_prime_general_stmt to sqrt_prime_general_thm.statement
+expect sqrt_prime_general_stmt.body.conclusion.operand.body.body.kind to be "and"
+expect sqrt_prime_general_stmt.body.conclusion.operand.body.body.left.kind to be "greater_than"
+expect sqrt_prime_general_stmt.body.conclusion.operand.body.body.right.kind to be "equals"
+expect sqrt_prime_general_stmt.body.conclusion.operand.body.body.right.left.name to be "a*a"
+expect sqrt_prime_general_stmt.body.conclusion.operand.body.body.right.right.name to be "p*b*b"
+expect sqrt_prime.verify_general_roundtrip().ok to be yes
+
+set sqrt_prime_lean_src to files_read("lean/sqrt_prime_irrational.lean")
+expect contains(sqrt_prime_lean_src, "def Prime") to be yes
+expect contains(sqrt_prime_lean_src, "theorem coprime_of_not_dvd") to be yes
+expect contains(sqrt_prime_lean_src, "theorem euclid_lemma") to be yes
+expect contains(sqrt_prime_lean_src, "Nat.gcd_dvd_left") to be yes
+expect contains(sqrt_prime_lean_src, "Nat.gcd_dvd_right") to be yes
+expect contains(sqrt_prime_lean_src, "Nat.Coprime.dvd_of_dvd_mul_left") to be yes
+expect contains(sqrt_prime_lean_src, "Nat.mul_left_cancel") to be yes
+expect contains(sqrt_prime_lean_src, "Nat.dvd_gcd") to be yes
+expect contains(sqrt_prime_lean_src, "Nat.dvd_one") to be yes
+expect contains(sqrt_prime_lean_src, "theorem sqrt_prime_irrational") to be yes
+expect contains(sqrt_prime_lean_src, "theorem sqrt_prime_irrational_general") to be yes
+expect contains(sqrt_prime_lean_src, "theorem sqrt_prime_irrational_forall") to be yes
+expect contains(sqrt_prime_lean_src, "#print axioms sqrt_prime_irrational") to be yes
+expect contains(sqrt_prime_lean_src, "#print axioms sqrt_prime_irrational_forall") to be yes
+expect contains(sqrt_prime_lean_src, "sorry") to be no
+expect contains(sqrt_prime_lean_src, "admit") to be no
+expect contains(sqrt_prime_lean_src, "sorryAx") to be no
+expect files_read("modules/SqrtPrimeIrrational.rb") to be files_read("theorems/sqrt_prime_irrational.rb")
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="
