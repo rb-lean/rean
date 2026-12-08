@@ -11,6 +11,7 @@ import CauchySchwarz as cauchy
 import CauchySchwarzInequality as csi
 import ChineseRemainder as crt
 import ChineseRemainderTheorem as crt_thm
+import ChineseRemainderCoprime as crt_coprime
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
 import EulerTheorem as euler_theorem
@@ -274,6 +275,178 @@ set crt_thm_unique_statement to crt_thm.get_uniqueness_statement()
 expect rean.serialize_ast(crt_thm_unique_statement) to be rean.serialize_ast(crt_thm_uniqueness.statement)
 expect crt_thm_roundtrip.text to be rean.serialize_ast(crt_thm_existence.statement)
 expect crt_thm_unique_roundtrip.text to be rean.serialize_ast(crt_thm_uniqueness.statement)
+
+// 8c. Chinese Remainder Theorem for Coprime Moduli: Bezout witness, checks, uniqueness
+say "[8c/16] Testing Chinese Remainder Theorem for coprime moduli..."
+set crt_coprime_thm to crt_coprime.get_theorem()
+set crt_coprime_trans to rean.translate_theorem(crt_coprime_thm)
+say "  Translation: " + crt_coprime_trans
+say rean.explain_proof(crt_coprime_thm)
+set crt_coprime_roundtrip to crt_coprime.verify_roundtrip()
+say "  AST roundtrip: " + crt_coprime_roundtrip.reason
+set crt_coprime_unique to crt_coprime.get_uniqueness_theorem()
+set crt_coprime_unique_trans to rean.translate_theorem(crt_coprime_unique)
+say "  Uniqueness translation: " + crt_coprime_unique_trans
+set crt_coprime_unique_roundtrip to crt_coprime.verify_uniqueness_roundtrip()
+say "  Uniqueness AST roundtrip: " + crt_coprime_unique_roundtrip.reason
+
+expect crt_coprime_thm.name to be "chinese_remainder_coprime"
+expect crt_coprime_thm.params[0] to be "m : Nat"
+expect crt_coprime_thm.params[1] to be "n : Nat"
+expect crt_coprime_thm.params[2] to be "a : Nat"
+expect crt_coprime_thm.params[3] to be "b : Nat"
+expect crt_coprime_thm.params[4] to be "h : m.Coprime n"
+expect crt_coprime_thm.statement.kind to be "forall"
+expect crt_coprime_thm.statement.body.body.body.body.conclusion.kind to be "exists"
+expect crt_coprime_thm.statement.body.body.body.body.conclusion.body.right.args[2] to be "n"
+expect length(crt_coprime_thm.proof_steps) to be 10
+expect crt_coprime_thm.proof_steps[0].tactic to be "intro m n a b h"
+expect crt_coprime_thm.proof_steps[4].tactic to be "obtain ⟨u, v, huv⟩ := bezout m n hg"
+expect contains(crt_coprime_thm.proof_steps[7].tactic, "crtCoprimeWitness m n a b u v") to be yes
+
+set crt_coprime_witness to crt_coprime.get_witness()
+expect crt_coprime_witness.kind to be "equals"
+expect contains(crt_coprime_witness.right.name, "a * n * v") to be yes
+expect contains(crt_coprime_witness.right.name, "b * m * u") to be yes
+set crt_coprime_reduced to crt_coprime.get_reduced_witness()
+expect contains(crt_coprime_reduced.right.name, "% (m * n)") to be yes
+set crt_coprime_bezout to crt_coprime.get_bezout_identity()
+expect crt_coprime_bezout.kind to be "equals"
+expect crt_coprime_bezout.right.name to be "1"
+
+set crt_coprime_checked to crt_coprime.check_witness(3, 5, 2, 3, 2, -1)
+expect crt_coprime_checked.ok to be yes
+expect crt_coprime_checked.x to be 8
+expect crt_coprime_checked.product to be 15
+expect crt_coprime_checked.left_remainder to be 2
+expect crt_coprime_checked.right_remainder to be 3
+set crt_coprime_worked to crt_coprime.get_worked_example()
+expect crt_coprime_worked.ok to be yes
+expect crt_coprime_worked.x to be 8
+set crt_coprime_second to crt_coprime.check_witness(4, 9, 1, 7, -2, 1)
+expect crt_coprime_second.ok to be yes
+expect crt_coprime_second.x to be 25
+
+// Edge-case hardening: degenerate moduli, non-coprime pairs, bogus Bezout
+// coefficients, >2^53 witnesses, and malformed input all return structured
+// records instead of crashing or silently returning wrong mathematics.
+set crt_coprime_zero_m to crt_coprime.check_witness(0, 1, 5, 7, 0, 1)
+expect crt_coprime_zero_m.ok to be yes
+expect crt_coprime_zero_m.x to be 5
+expect crt_coprime_zero_m.product to be 0
+expect crt_coprime_zero_m.left_remainder to be 5
+expect crt_coprime_zero_m.right_remainder to be 0
+set crt_coprime_zero_n to crt_coprime.check_witness(1, 0, 5, 7, 1, 0)
+expect crt_coprime_zero_n.ok to be yes
+expect crt_coprime_zero_n.x to be 7
+expect crt_coprime_zero_n.product to be 0
+set crt_coprime_bad_degenerate to crt_coprime.check_witness(0, 2, 5, 7, 0, 1)
+expect crt_coprime_bad_degenerate.ok to be no
+expect contains(crt_coprime_bad_degenerate.error, "coprime") to be yes
+
+set crt_coprime_non_coprime to crt_coprime.check_witness(2, 4, 0, 0, 0, 0)
+expect crt_coprime_non_coprime.ok to be no
+expect contains(crt_coprime_non_coprime.error, "coprime") to be yes
+expect crt_coprime_non_coprime.x is nothing to be yes
+set crt_coprime_non_bezout to crt_coprime.check_witness(3, 5, 2, 3, 0, 0)
+expect crt_coprime_non_bezout.ok to be no
+expect contains(crt_coprime_non_bezout.error, "Bezout") to be yes
+expect crt_coprime_non_bezout.product is nothing to be yes
+
+set crt_coprime_too_large to crt_coprime.check_witness(1000000007, 1000000009, 1, 1, 500000004, -500000003)
+expect crt_coprime_too_large.ok to be no
+expect contains(crt_coprime_too_large.error, "exact integer range") to be yes
+expect crt_coprime_too_large.x is nothing to be yes
+set crt_coprime_boundary to crt_coprime.check_witness(9007199254740991, 1, 5, 7, 0, 1)
+expect crt_coprime_boundary.ok to be yes
+expect crt_coprime_boundary.x to be 5
+expect crt_coprime_boundary.product to be 9007199254740991
+set crt_coprime_large_intermediate to crt_coprime.check_witness(3, 5, 9007199254740991, 3, 2, -1)
+expect crt_coprime_large_intermediate.ok to be yes
+expect crt_coprime_large_intermediate.error to be ""
+expect crt_coprime_large_intermediate.x to be 13
+expect crt_coprime_large_intermediate.product to be 15
+expect crt_coprime_large_intermediate.left_remainder to be 1
+expect crt_coprime_large_intermediate.right_remainder to be 3
+set crt_coprime_large_coefficients to crt_coprime.check_witness(3, 5, 2, 3, 9007199254740987, -5404319552844592)
+expect crt_coprime_large_coefficients.ok to be yes
+expect crt_coprime_large_coefficients.x to be 8
+expect crt_coprime_large_coefficients.product to be 15
+set crt_coprime_bad_large_coefficients to crt_coprime.check_witness(3, 5, 2, 3, 9007199254740987, -5404319552844593)
+expect crt_coprime_bad_large_coefficients.ok to be no
+expect contains(crt_coprime_bad_large_coefficients.error, "Bezout") to be yes
+expect crt_coprime_bad_large_coefficients.x is nothing to be yes
+
+set crt_coprime_text_input to crt_coprime.check_witness("3", 5, 2, 3, 2, -1)
+expect crt_coprime_text_input.ok to be no
+expect contains(crt_coprime_text_input.error, "numbers") to be yes
+expect crt_coprime_text_input.x is nothing to be yes
+set crt_coprime_nil_input to crt_coprime.check_witness(nothing, 5, 2, 3, 2, -1)
+expect crt_coprime_nil_input.ok to be no
+expect contains(crt_coprime_nil_input.error, "numbers") to be yes
+set crt_coprime_fractional to crt_coprime.check_witness(3.5, 5, 2, 3, 2, -1)
+expect crt_coprime_fractional.ok to be no
+expect contains(crt_coprime_fractional.error, "integers") to be yes
+set crt_coprime_negative to crt_coprime.check_witness(-3, 5, 2, 3, 2, -1)
+expect crt_coprime_negative.ok to be no
+expect contains(crt_coprime_negative.error, "nonnegative") to be yes
+set crt_coprime_boolean_input to crt_coprime.check_witness(yes, 5, 2, 3, 2, -1)
+expect crt_coprime_boolean_input.ok to be no
+expect contains(crt_coprime_boolean_input.error, "numbers") to be yes
+set crt_coprime_list_input to crt_coprime.check_witness([3], 5, 2, 3, 2, -1)
+expect crt_coprime_list_input.ok to be no
+expect contains(crt_coprime_list_input.error, "numbers") to be yes
+set crt_coprime_record_input to crt_coprime.check_witness({ value: 3 }, 5, 2, 3, 2, -1)
+expect crt_coprime_record_input.ok to be no
+expect contains(crt_coprime_record_input.error, "numbers") to be yes
+set crt_coprime_unicode_input to crt_coprime.check_witness("３", 5, 2, 3, 2, -1)
+expect crt_coprime_unicode_input.ok to be no
+expect contains(crt_coprime_unicode_input.error, "numbers") to be yes
+set crt_coprime_large_u to crt_coprime.check_witness(3, 5, 2, 3, 9007199254740992, -1)
+expect crt_coprime_large_u.ok to be no
+expect contains(crt_coprime_large_u.error, "exact integer range") to be yes
+set crt_coprime_large_v to crt_coprime.check_witness(3, 5, 2, 3, 2, -9007199254740992)
+expect crt_coprime_large_v.ok to be no
+expect contains(crt_coprime_large_v.error, "exact integer range") to be yes
+
+expect crt_coprime_unique.name to be "chinese_remainder_coprime_unique"
+expect crt_coprime_unique.params[6] to be "h : m.Coprime n"
+expect crt_coprime_unique.params[7] to be "hx : x % m = a % m ∧ x % n = b % n"
+expect crt_coprime_unique.params[8] to be "hy : y % m = a % m ∧ y % n = b % n"
+expect length(crt_coprime_unique.proof_steps) to be 14
+set crt_coprime_unique_conclusion to crt_coprime_unique.statement.body.body.body.body.body.body.conclusion.conclusion.conclusion
+expect crt_coprime_unique_conclusion.kind to be "equals"
+expect crt_coprime_unique_conclusion.left.name to be "x % (m * n)"
+expect crt_coprime_unique_conclusion.right.name to be "y % (m * n)"
+
+expect crt_coprime_roundtrip.ok to be yes
+expect crt_coprime_unique_roundtrip.ok to be yes
+expect rean.verify_roundtrip_ast(crt_coprime_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(crt_coprime_unique.statement).ok to be yes
+expect rean.audit(crt_coprime_thm).sound to be yes
+expect rean.audit(crt_coprime_unique).sound to be yes
+expect contains(crt_coprime_trans, "chinese_remainder_coprime") to be yes
+expect contains(crt_coprime_trans, "m and n are coprime") to be yes
+expect contains(crt_coprime_trans, "x is congruent to a modulo m") to be yes
+expect contains(crt_coprime_trans, "x is congruent to b modulo n") to be yes
+expect contains(crt_coprime_unique_trans, "x % (m * n) is equal to y % (m * n)") to be yes
+
+set crt_coprime_lean_src to files_read("lean/chinese_remainder_coprime.lean")
+expect contains(crt_coprime_lean_src, "theorem chinese_remainder_coprime") to be yes
+expect contains(crt_coprime_lean_src, "theorem chinese_remainder_coprime_unique") to be yes
+expect contains(crt_coprime_lean_src, "def crtCoprimeWitness") to be yes
+expect contains(crt_coprime_lean_src, "bezout") to be yes
+expect contains(crt_coprime_lean_src, "Nat.Coprime") to be yes
+expect contains(crt_coprime_lean_src, "#print axioms chinese_remainder_coprime") to be yes
+expect contains(crt_coprime_lean_src, "#print axioms chinese_remainder_coprime_unique") to be yes
+expect contains(crt_coprime_lean_src, "Lean.collectAxioms") to be yes
+expect contains(crt_coprime_lean_src, "run_cmd do") to be yes
+expect contains(crt_coprime_lean_src, "allowed.contains ax") to be yes
+expect contains(crt_coprime_lean_src, "unexpected axioms") to be yes
+expect contains(crt_coprime_lean_src, "sorry") to be no
+expect contains(crt_coprime_lean_src, "admit") to be no
+expect contains(crt_coprime_lean_src, "sorryAx") to be no
+expect files_read("modules/ChineseRemainderCoprime.rb") to be files_read("theorems/chinese_remainder_coprime.rb")
 
 // 9. Lagrange Subgroup Index Theorem Translation, Proof & AST Roundtrip
 say "[9/13] Testing Lagrange subgroup index theorem translation..."
