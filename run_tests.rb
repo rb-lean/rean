@@ -10,6 +10,7 @@ import BinomialTheorem as binomial
 import CauchySchwarz as cauchy
 import CauchySchwarzInequality as csi
 import ChineseRemainder as crt
+import ChineseRemainderTheorem as crt_thm
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
 import SumOddNumbers as odd
@@ -181,6 +182,93 @@ say "  Translation: " + r_trans
 say rean.explain_proof(r_thm)
 set r_roundtrip to crt.verify_roundtrip()
 say "  AST roundtrip: " + r_roundtrip.reason
+
+// 8b. Constructive Chinese Remainder Theorem: Bezout witness & uniqueness
+say "[8b/15] Testing constructive Chinese Remainder Theorem..."
+set crt_thm_existence to crt_thm.get_theorem()
+set crt_thm_trans to rean.translate_theorem(crt_thm_existence)
+say "  Translation: " + crt_thm_trans
+say rean.explain_proof(crt_thm_existence)
+set crt_thm_roundtrip to crt_thm.verify_roundtrip()
+say "  AST roundtrip: " + crt_thm_roundtrip.reason
+set crt_thm_uniqueness to crt_thm.get_uniqueness_theorem()
+set crt_thm_unique_trans to rean.translate_theorem(crt_thm_uniqueness)
+say "  Uniqueness translation: " + crt_thm_unique_trans
+set crt_thm_unique_roundtrip to crt_thm.verify_uniqueness_roundtrip()
+say "  Uniqueness AST roundtrip: " + crt_thm_unique_roundtrip.reason
+
+expect crt_thm_existence.name to be "chinese_remainder_theorem"
+expect crt_thm_existence.params[0] to be "m : Nat"
+expect crt_thm_existence.params[1] to be "n : Nat"
+expect crt_thm_existence.params[2] to be "a : Nat"
+expect crt_thm_existence.params[3] to be "b : Nat"
+expect crt_thm_existence.params[4] to be "h : m.Coprime n"
+expect crt_thm_existence.statement.kind to be "forall"
+expect crt_thm_existence.statement.body.body.body.body.conclusion.kind to be "exists"
+expect crt_thm_existence.statement.body.body.body.body.conclusion.body.right.args[2] to be "n"
+
+set crt_thm_steps to crt_thm.get_construction_steps()
+expect is_list(crt_thm_steps) to be yes
+expect length(crt_thm_steps) to be 4
+expect contains(crt_thm_steps[1].tactic, "bezout m n") to be yes
+expect contains(crt_thm_steps[2].tactic, "a * n * v + b * m * u") to be yes
+
+set crt_thm_witness to crt_thm.get_witness()
+expect crt_thm_witness.kind to be "equals"
+expect contains(crt_thm_witness.right.name, "a * n * v") to be yes
+expect contains(crt_thm_witness.right.name, "b * m * u") to be yes
+set crt_thm_reduced to crt_thm.get_reduced_witness()
+expect contains(crt_thm_reduced.right.name, "% (m * n)") to be yes
+
+expect crt_thm_uniqueness.name to be "chinese_remainder_theorem_unique"
+expect crt_thm_uniqueness.params[4] to be "x : Nat"
+expect crt_thm_uniqueness.params[5] to be "y : Nat"
+expect crt_thm_uniqueness.params[6] to be "h : m.Coprime n"
+expect crt_thm_uniqueness.statement.kind to be "forall"
+set crt_thm_unique_implication to crt_thm_uniqueness.statement.body.body.body.body.body.body
+expect crt_thm_unique_implication.kind to be "implies"
+expect crt_thm_unique_implication.premise.kind to be "predicate"
+expect crt_thm_unique_implication.premise.name to be "Coprime"
+expect crt_thm_unique_implication.conclusion.conclusion.conclusion.kind to be "equals"
+expect crt_thm_unique_implication.conclusion.conclusion.conclusion.left.name to be "x % (m * n)"
+expect crt_thm_unique_implication.conclusion.conclusion.conclusion.right.name to be "y % (m * n)"
+
+expect crt_thm_existence.kind to be "theorem"
+expect is_list(crt_thm_existence.proof_steps) to be yes
+expect length(crt_thm_existence.proof_steps) to be 10
+expect crt_thm_existence.proof_steps[0].tactic to be "intro m n a b h"
+expect crt_thm_existence.proof_steps[1].tactic to be "have hg : Nat.gcd m n = 1 := h"
+expect contains(crt_thm_existence.proof_steps[2].tactic, "by_cases hm0") to be yes
+expect contains(crt_thm_existence.proof_steps[3].tactic, "by_cases hn0") to be yes
+expect crt_thm_existence.proof_steps[4].tactic to be "obtain ⟨u, v, huv⟩ := bezout m n hg"
+expect crt_thm_existence.proof_steps[5].tactic to be "let X : Int := a * n * v + b * m * u"
+expect crt_thm_existence.proof_steps[6].tactic to be "let N : Nat := m * n"
+expect crt_thm_existence.proof_steps[7].tactic to be "refine ⟨crtWitness m n a b u v, ?_, ?_⟩"
+expect contains(crt_thm_existence.proof_steps[8].tactic, "X - a = m *") to be yes
+expect contains(crt_thm_existence.proof_steps[9].tactic, "X - b = n *") to be yes
+
+expect crt_thm_uniqueness.kind to be "theorem"
+expect is_list(crt_thm_uniqueness.proof_steps) to be yes
+expect length(crt_thm_uniqueness.proof_steps) to be 14
+expect crt_thm_uniqueness.proof_steps[0].tactic to be "intro m n a b x y h hx hy"
+expect crt_thm_uniqueness.proof_steps[1].tactic to be "have hg : Nat.gcd m n = 1 := h"
+expect contains(crt_thm_uniqueness.proof_steps[10].tactic, "have hint :") to be yes
+expect crt_thm_uniqueness.proof_steps[13].tactic to be "exact hint"
+
+expect crt_thm_unique_implication.conclusion.premise.left.args[1] to be "a"
+expect crt_thm_unique_implication.conclusion.premise.right.args[0] to be "x"
+expect crt_thm_unique_implication.conclusion.premise.right.args[1] to be "b"
+expect crt_thm_unique_implication.conclusion.premise.right.args[2] to be "n"
+expect crt_thm_unique_implication.conclusion.conclusion.premise.left.args[0] to be "y"
+expect crt_thm_unique_implication.conclusion.conclusion.premise.left.args[1] to be "a"
+expect crt_thm_unique_implication.conclusion.conclusion.premise.right.args[1] to be "b"
+
+set crt_thm_statement to crt_thm.get_statement()
+expect rean.serialize_ast(crt_thm_statement) to be rean.serialize_ast(crt_thm_existence.statement)
+set crt_thm_unique_statement to crt_thm.get_uniqueness_statement()
+expect rean.serialize_ast(crt_thm_unique_statement) to be rean.serialize_ast(crt_thm_uniqueness.statement)
+expect crt_thm_roundtrip.text to be rean.serialize_ast(crt_thm_existence.statement)
+expect crt_thm_unique_roundtrip.text to be rean.serialize_ast(crt_thm_uniqueness.statement)
 
 // 9. Lagrange Subgroup Index Theorem Translation, Proof & AST Roundtrip
 say "[9/13] Testing Lagrange subgroup index theorem translation..."
@@ -387,6 +475,8 @@ set audit_h to rean.audit(h_thm)
 set audit_b to rean.audit(b_thm)
 set audit_c to rean.audit(c_thm)
 set audit_r to rean.audit(r_thm)
+set audit_crt_thm to rean.audit(crt_thm_existence)
+set audit_crt_thm_unique to rean.audit(crt_thm_uniqueness)
 set audit_l to rean.audit(l_thm)
 set audit_euler to rean.audit(euler_thm)
 set audit_odd to rean.audit(odd_thm)
@@ -403,6 +493,8 @@ say "  Pigeonhole audit: " + audit_h.reason
 say "  Binomial audit: " + audit_b.reason
 say "  Cauchy-Schwarz audit: " + audit_c.reason
 say "  Chinese Remainder audit: " + audit_r.reason
+say "  Constructive Chinese Remainder audit: " + audit_crt_thm.reason
+say "  Chinese Remainder uniqueness audit: " + audit_crt_thm_unique.reason
 say "  Lagrange audit: " + audit_l.reason
 say "  Euler totient audit: " + audit_euler.reason
 say "  Sum odd numbers audit: " + audit_odd.reason
@@ -1307,5 +1399,53 @@ expect rean.verify_roundtrip_ast(geometric_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(geometric_ratio_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(sos_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(sos_div_thm.statement).ok to be yes
+
+// Constructive Chinese Remainder Theorem source and AST roundtrips
+set crt_thm_lean_src to files_read("lean/chinese_remainder_theorem.lean")
+expect contains(crt_thm_lean_src, "theorem chinese_remainder_theorem") to be yes
+expect contains(crt_thm_lean_src, "theorem chinese_remainder_theorem_unique") to be yes
+expect contains(crt_thm_lean_src, "def crtWitness") to be yes
+expect contains(crt_thm_lean_src, "bezout") to be yes
+expect contains(crt_thm_lean_src, "Nat.Coprime") to be yes
+expect contains(crt_thm_lean_src, "#print axioms chinese_remainder_theorem") to be yes
+expect contains(crt_thm_lean_src, "Lean.collectAxioms") to be yes
+expect contains(crt_thm_lean_src, "unexpected axioms") to be yes
+expect contains(crt_thm_lean_src, "sorry") to be no
+expect contains(crt_thm_lean_src, "admit") to be no
+expect files_read("modules/ChineseRemainderTheorem.rb") to be files_read("theorems/chinese_remainder_theorem.rb")
+expect rean.verify_roundtrip_ast(crt_thm_existence.statement).ok to be yes
+expect rean.verify_roundtrip_ast(crt_thm_uniqueness.statement).ok to be yes
+expect crt_thm_roundtrip.ok to be yes
+expect crt_thm_unique_roundtrip.ok to be yes
+
+set crt_thm_empty_roundtrip to rean.verify_roundtrip_ast(nothing)
+expect crt_thm_empty_roundtrip.ok to be no
+expect contains(crt_thm_empty_roundtrip.reason, "empty") to be yes
+
+set crt_thm_scalar_roundtrip to rean.verify_roundtrip_ast("not an AST node")
+expect crt_thm_scalar_roundtrip.ok to be no
+expect contains(crt_thm_scalar_roundtrip.reason, "not a record") to be yes
+
+set crt_thm_unknown_roundtrip to rean.verify_roundtrip_ast({ kind: "mod", left: { kind: "var", name: "x" }, right: { kind: "var", name: "m" } })
+expect crt_thm_unknown_roundtrip.ok to be no
+expect contains(crt_thm_unknown_roundtrip.reason, "Unrecognized AST node kind") to be yes
+
+set crt_thm_missing_body_roundtrip to rean.verify_roundtrip_ast({ kind: "forall", param: "m", type: "Nat" })
+expect crt_thm_missing_body_roundtrip.ok to be no
+expect contains(crt_thm_missing_body_roundtrip.reason, "missing body") to be yes
+
+set crt_thm_bad_statement to { kind: "forall", param: "m", type: "Nat", body: { kind: "exists", param: "x", type: "Nat", body: { kind: "mod", left: { kind: "var", name: "x" }, right: { kind: "var", name: "m" } } } }
+set crt_thm_bad_theorem to { kind: "theorem", name: "bad_chinese_remainder", params: ["m : Nat"], statement: crt_thm_bad_statement, proof_steps: [ { kind: "tactic_step", tactic: "rfl", explanation: "reflexivity" } ] }
+expect rean.validate_ast(crt_thm_bad_statement).valid to be no
+expect rean.audit(crt_thm_bad_theorem).sound to be no
+
+set crt_thm_missing_right to { kind: "and", left: crt_thm_existence.statement.body.body.body.body.conclusion.body.left }
+expect rean.validate_ast(crt_thm_missing_right).valid to be no
+expect contains(rean.validate_ast(crt_thm_missing_right).error, "missing left or right operand") to be yes
+
+set crt_thm_ledger to files_read("docs/OUT_OF_SCOPE_FINDINGS_LEDGER.md")
+expect contains(crt_thm_ledger, "[BLOCKED_BY_CORE]") to be yes
+expect contains(crt_thm_ledger, "ChineseRemainderTheorem") to be yes
+expect contains(crt_thm_ledger, "mod") to be yes
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="
