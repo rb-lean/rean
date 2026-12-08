@@ -128,8 +128,8 @@ to translate_expr_depth(node, depth)
     end
 
     if k is "implies" then
-        set p to translate_expr_depth(node.premise, depth + 1)
         set c to translate_expr_depth(node.conclusion, depth + 1)
+        set p to translate_expr_depth(node.premise, depth + 1)
         give back "if " + p + ", then " + c
     end
 
@@ -254,6 +254,13 @@ to translate_expr_depth(node, depth)
             if pargs is not nothing then
                 if length(pargs) >= 3 then
                     give back _arg_text(pargs[0], depth) + " is congruent to " + _arg_text(pargs[1], depth) + " modulo " + _arg_text(pargs[2], depth)
+                end
+            end
+        end
+        if pname is "Dvd" or pname is "Nat.Dvd" then
+            if pargs is not nothing then
+                if length(pargs) >= 2 then
+                    give back _arg_text(pargs[0], depth) + " divides " + _arg_text(pargs[1], depth)
                 end
             end
         end

@@ -15,6 +15,7 @@ import EulerTotient as euler
 import SumOddNumbers as odd
 import FibonacciSum as fib
 import LegendreFormula as legendre
+import EuclidLemma as euclid_lemma
 
 say "=== Running Rean Test Suite ==="
 
@@ -223,6 +224,23 @@ say rean.explain_proof(legendre_thm)
 set legendre_roundtrip to legendre.verify_roundtrip()
 say "  AST roundtrip: " + legendre_roundtrip.reason
 
+// 13b. Euclid's Lemma Translation, Proof & AST Roundtrip
+say "[13b/15] Testing Euclid's lemma translation..."
+set euclid_lemma_thm to euclid_lemma.get_theorem()
+set euclid_lemma_trans to rean.translate_theorem(euclid_lemma_thm)
+say "  Translation: " + euclid_lemma_trans
+say rean.explain_proof(euclid_lemma_thm)
+set euclid_lemma_roundtrip to euclid_lemma.verify_roundtrip()
+say "  AST roundtrip: " + euclid_lemma_roundtrip.reason
+
+set euclid_lemma_imports to euclid_lemma.get_imports()
+expect is_list(euclid_lemma_imports) to be yes
+expect length(euclid_lemma_imports) to be 4
+expect contains(euclid_lemma_imports[0], "Init.Data.Nat.Gcd") to be yes
+expect contains(euclid_lemma_imports[1], "Init.Data.Nat.Coprime") to be yes
+expect euclid_lemma_imports[2] to be "Nat.Prime"
+expect euclid_lemma_imports[3] to be "Nat.Coprime.dvd_of_dvd_mul_left"
+
 // 14. Soundness Audit
 say "[14/15] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
@@ -237,6 +255,7 @@ set audit_euler to rean.audit(euler_thm)
 set audit_odd to rean.audit(odd_thm)
 set audit_fib to rean.audit(fib_thm)
 set audit_legendre to rean.audit(legendre_thm)
+set audit_euclid_lemma to rean.audit(euclid_lemma_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -249,6 +268,7 @@ say "  Euler totient audit: " + audit_euler.reason
 say "  Sum odd numbers audit: " + audit_odd.reason
 say "  Fibonacci sum audit: " + audit_fib.reason
 say "  Legendre formula audit: " + audit_legendre.reason
+say "  Euclid lemma audit: " + audit_euclid_lemma.reason
 
 // 15. Hard assertions: the gate must fail on any regression
 say "[15/15] Running hard assertions..."
@@ -673,6 +693,67 @@ expect euler_roundtrip.ok to be yes
 expect odd_roundtrip.ok to be yes
 expect fib_roundtrip.ok to be yes
 expect legendre_roundtrip.ok to be yes
+expect euclid_lemma_roundtrip.ok to be yes
+
+expect audit_euclid_lemma.sound to be yes
+expect audit_euclid_lemma.kernel_verified to be no
+expect audit_euclid_lemma.verification to be "structural"
+expect contains(audit_euclid_lemma.reason, "euclid_lemma") to be yes
+expect contains(audit_euclid_lemma.reason, "structural") to be yes
+
+set euclid_lemma_stmt to euclid_lemma_thm.statement
+expect euclid_lemma_stmt.kind to be "forall"
+expect euclid_lemma_stmt.param to be "p"
+expect euclid_lemma_stmt.type to be "Nat"
+expect euclid_lemma_stmt.body.kind to be "forall"
+expect euclid_lemma_stmt.body.param to be "a"
+expect euclid_lemma_stmt.body.body.kind to be "forall"
+expect euclid_lemma_stmt.body.body.param to be "b"
+expect euclid_lemma_stmt.body.body.body.kind to be "implies"
+expect euclid_lemma_stmt.body.body.body.premise.kind to be "predicate"
+expect euclid_lemma_stmt.body.body.body.premise.name to be "Prime"
+expect euclid_lemma_stmt.body.body.body.premise.args[0].name to be "p"
+set euclid_lemma_dvd to euclid_lemma_stmt.body.body.body.conclusion
+expect euclid_lemma_dvd.kind to be "implies"
+expect euclid_lemma_dvd.premise.kind to be "predicate"
+expect euclid_lemma_dvd.premise.name to be "Dvd"
+expect euclid_lemma_dvd.premise.args[0].name to be "p"
+expect euclid_lemma_dvd.premise.args[1].name to be "a*b"
+expect euclid_lemma_dvd.conclusion.kind to be "or"
+expect euclid_lemma_dvd.conclusion.left.name to be "Dvd"
+expect euclid_lemma_dvd.conclusion.left.args[1].name to be "a"
+expect euclid_lemma_dvd.conclusion.right.name to be "Dvd"
+expect euclid_lemma_dvd.conclusion.right.args[1].name to be "b"
+
+expect contains(euclid_lemma_trans, "for every natural number p") to be yes
+expect contains(euclid_lemma_trans, "for every natural number a") to be yes
+expect contains(euclid_lemma_trans, "for every natural number b") to be yes
+expect contains(euclid_lemma_trans, "p is a prime number") to be yes
+expect contains(euclid_lemma_trans, "p divides a*b") to be yes
+expect contains(euclid_lemma_trans, "either p divides a or p divides b") to be yes
+
+set euclid_lemma_walk to rean.explain_proof(euclid_lemma_thm)
+expect contains(euclid_lemma_walk, "by_cases hpa") to be yes
+expect contains(euclid_lemma_walk, "Nat.Coprime p a") to be yes
+expect contains(euclid_lemma_walk, "gcd p a") to be yes
+expect contains(euclid_lemma_walk, "Nat.Coprime.dvd_of_dvd_mul_left") to be yes
+expect contains(euclid_lemma_walk, "Or.inr") to be yes
+expect contains(euclid_lemma_walk, "Q.E.D.") to be yes
+
+set euclid_lemma_lean_src to files_read("lean/euclid_lemma.lean")
+expect contains(euclid_lemma_lean_src, "def Prime") to be yes
+expect contains(euclid_lemma_lean_src, "theorem coprime_of_not_dvd") to be yes
+expect contains(euclid_lemma_lean_src, "Nat.gcd_dvd_left") to be yes
+expect contains(euclid_lemma_lean_src, "Nat.gcd_dvd_right") to be yes
+expect contains(euclid_lemma_lean_src, "Nat.Coprime.dvd_of_dvd_mul_left") to be yes
+expect contains(euclid_lemma_lean_src, "theorem euclid_lemma") to be yes
+expect contains(euclid_lemma_lean_src, "theorem euclid_lemma_forall") to be yes
+expect contains(euclid_lemma_lean_src, "Nat.Prime p → p ∣ a*b → p ∣ a ∨ p ∣ b") to be yes
+expect contains(euclid_lemma_lean_src, "#print axioms euclid_lemma") to be yes
+expect contains(euclid_lemma_lean_src, "sorry") to be no
+expect contains(euclid_lemma_lean_src, "admit") to be no
+expect contains(euclid_lemma_lean_src, "sorryAx") to be no
+
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes

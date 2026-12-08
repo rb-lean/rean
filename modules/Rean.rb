@@ -306,8 +306,8 @@ module Rean
             set res to "there exists some " + exists_type + " " + _sanitize_text(node.param) + " such that " + exists_body
         end
         if node.kind is "implies" then
-            set implies_premise to Rean.translate_depth(node.premise, depth + 1)
             set implies_conclusion to Rean.translate_depth(node.conclusion, depth + 1)
+            set implies_premise to Rean.translate_depth(node.premise, depth + 1)
             set res to "if " + implies_premise + ", then " + implies_conclusion
         end
         if node.kind is "and" then
@@ -425,6 +425,13 @@ module Rean
                 if pargs is not nothing then
                     if length(pargs) >= 3 then
                         set res to _arg_text(pargs[0], depth) + " is congruent to " + _arg_text(pargs[1], depth) + " modulo " + _arg_text(pargs[2], depth)
+                    end
+                end
+            end
+            if pname is "Dvd" or pname is "Nat.Dvd" then
+                if pargs is not nothing then
+                    if length(pargs) >= 2 then
+                        set res to _arg_text(pargs[0], depth) + " divides " + _arg_text(pargs[1], depth)
                     end
                 end
             end
