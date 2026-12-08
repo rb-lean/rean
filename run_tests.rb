@@ -8,6 +8,7 @@ import Sqrt2Irrational as sqrt2
 import Pigeonhole as pigeon
 import BinomialTheorem as binomial
 import CauchySchwarz as cauchy
+import CauchySchwarzInequality as csi
 import ChineseRemainder as crt
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
@@ -67,6 +68,106 @@ say "  Translation: " + c_trans
 say rean.explain_proof(c_thm)
 set c_roundtrip to cauchy.verify_roundtrip()
 say "  AST roundtrip: " + c_roundtrip.reason
+
+// 7b. Finite-dimensional Cauchy-Schwarz Inequality translator
+say "[7b/15] Testing finite-dimensional Cauchy-Schwarz inequality translator..."
+set csi_thm to csi.get_theorem()
+set csi_trans to rean.translate_theorem(csi_thm)
+say "  Translation: " + csi_trans
+say rean.explain_proof(csi_thm)
+set csi_sums to csi.build_finite_sums([0, 1, 2])
+expect csi_sums.ok to be yes
+expect csi_sums.length to be 3
+expect csi_sums.left.kind to be "pow"
+expect csi_sums.left.base.domain.name to be "{0, 1, 2}"
+expect csi_sums.bounds.lower to be 0
+expect csi_sums.bounds.upper to be 2
+expect length(csi_sums.index_bounds) to be 3
+expect csi_sums.index_bounds[0].index to be 0
+expect csi_sums.index_bounds[0].valid to be yes
+expect csi_sums.index_bounds[2].index to be 2
+expect csi_sums.statement.kind to be "less_than_or_equal"
+set csi_ranged to csi.build_finite_sums([2, 5, 9])
+expect csi_ranged.bounds.lower to be 2
+expect csi_ranged.bounds.upper to be 9
+expect csi_ranged.index_bounds[0].index to be 2
+expect csi_ranged.index_bounds[2].index to be 9
+set csi_roundtrip to csi.verify_roundtrip()
+say "  AST roundtrip: " + csi_roundtrip.reason
+expect csi_roundtrip.ok to be yes
+set csi_audit to rean.audit(csi_thm)
+expect csi_audit.sound to be yes
+
+// Edge-case hardening: out-of-domain indices, duplicates, injection, and
+// complete error records are all exercised by the documented gate.
+set csi_negative to csi.get_index_bounds([-5])
+expect csi_negative.ok to be no
+expect contains(csi_negative.error, "nonnegative integer") to be yes
+set csi_fractional to csi.build_finite_sums([1, 2.5])
+expect csi_fractional.ok to be no
+set csi_duplicate to csi.build_finite_sums([5, 5, 5])
+expect csi_duplicate.ok to be yes
+expect csi_duplicate.left.base.domain.name to be "[5, 5, 5]"
+expect contains(csi_duplicate.left.base.domain.name, "{") to be no
+set csi_payload to "0} of u i ^ 2) * (sum over i in {1"
+set csi_injected to csi.build_finite_sums([csi_payload])
+expect csi_injected.ok to be no
+expect contains(csi_injected.error, "nonnegative integer") to be yes
+expect csi_injected.left is nothing to be yes
+expect csi_injected.statement is nothing to be yes
+expect csi._index_domain_name([csi_payload]) to be "{}"
+expect csi._join_values([csi_payload]) to be ""
+set csi_injected_domain to { kind: "const", name: "{0} of u i ^ 2) * (sum over i in {1" }
+set csi_injected_sum to { kind: "finset_sum", binder: "i", domain: csi_injected_domain, body: { kind: "var", name: "u i" } }
+expect rean.validate_ast(csi_injected_sum).valid to be no
+expect contains(rean.validate_ast(csi_injected_sum).error, "finite numeric set") to be yes
+set csi_injected_statement to { kind: "less_than_or_equal", left: csi_injected_sum, right: { kind: "const", name: "0" } }
+set csi_injected_theorem to { kind: "theorem", name: "injected_theorem", params: [], statement: csi_injected_statement, proof_steps: [ { kind: "tactic_step", tactic: "rfl", explanation: "reflexivity" } ] }
+expect rean.audit(csi_injected_theorem).sound to be no
+set csi_range_domain to { kind: "const", name: "range n" }
+set csi_range_sum to { kind: "finset_sum", binder: "k", domain: csi_range_domain, body: { kind: "var", name: "k" } }
+expect rean.validate_ast(csi_range_sum).valid to be yes
+set csi_multiset_domain to { kind: "const", name: "[5, 5, 5]" }
+set csi_multiset_sum to { kind: "finset_sum", binder: "i", domain: csi_multiset_domain, body: { kind: "var", name: "u i" } }
+expect rean.validate_ast(csi_multiset_sum).valid to be yes
+set csi_good_var_domain to { kind: "var", name: "s" }
+set csi_good_var_sum to { kind: "finset_sum", binder: "i", domain: csi_good_var_domain, body: { kind: "var", name: "u i" } }
+expect rean.validate_ast(csi_good_var_sum).valid to be yes
+set csi_bad_var_domain to { kind: "var", name: "s) * (sum over i in {1" }
+set csi_bad_var_sum to { kind: "finset_sum", binder: "i", domain: csi_bad_var_domain, body: { kind: "var", name: "u i" } }
+expect rean.validate_ast(csi_bad_var_sum).valid to be no
+set csi_missing to csi.build_finite_sums(nothing)
+expect csi_missing.ok to be no
+expect is_list(csi_missing.index_bounds) to be yes
+expect length(csi_missing.index_bounds) to be 0
+expect csi_missing.bounds.lower to be 0
+expect csi_missing.bounds.statement is nothing to be yes
+expect is_list(csi_missing.hypotheses) to be yes
+expect csi_missing.sum_u_sq is nothing to be yes
+expect csi_missing.left is nothing to be yes
+set csi_too_many to []
+set csi_i to 0
+while csi_i < 257
+    set csi_too_many to push(csi_too_many, csi_i)
+    set csi_i to csi_i + 1
+end
+set csi_overflow to csi.build_finite_sums(csi_too_many)
+expect csi_overflow.ok to be no
+expect contains(csi_overflow.error, "at most 256 entries") to be yes
+
+// Source-presence checks only: the real kernel invocation is performed by
+// ops-core/verify.sh, which compiles lean/cauchy_schwarz_inequality.lean.
+set csi_lean_src to files_read("lean/cauchy_schwarz_inequality.lean")
+expect contains(csi_lean_src, "theorem cauchy_schwarz_inequality") to be yes
+expect contains(csi_lean_src, "#print axioms cauchy_schwarz_inequality") to be yes
+expect contains(csi_lean_src, "Lean.collectAxioms") to be yes
+expect contains(csi_lean_src, "unexpected axioms") to be yes
+expect contains(csi_lean_src, "sorry") to be no
+expect contains(csi_lean_src, "admit") to be no
+set csi_toolchain to files_read("lean-toolchain")
+expect contains(csi_toolchain, "leanprover/lean4:v4.36.0") to be yes
+set csi_manifest to files_read("rb.toml")
+expect contains(csi_manifest, "target_version = \"4.36.0\"") to be yes
 
 // 8. Chinese Remainder Theorem Translation, Proof & AST Roundtrip
 say "[8/13] Testing Chinese Remainder Theorem translation..."

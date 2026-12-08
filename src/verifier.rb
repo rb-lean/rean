@@ -45,6 +45,36 @@ to _is_valid_identifier(name)
     give back regex_is_match(name, "^[A-Za-z0-9_.]+$")
 end
 
+to _is_safe_finset_domain(domain)
+    if domain is nothing or not is_record(domain) then
+        give back no
+    end
+    if domain.kind is "var" then
+        if not _is_valid_identifier(domain.name) then
+            give back no
+        end
+        give back yes
+    end
+    if domain.kind is "const" then
+        if not is_text(domain.name) then
+            give back no
+        end
+        if domain.name is "{}" then
+            give back yes
+        end
+        if regex_is_match(domain.name, "^\\{[0-9]+(, [0-9]+)*\\}$") then
+            give back yes
+        end
+        if regex_is_match(domain.name, "^\\[[0-9]+(, [0-9]+)*\\]$") then
+            give back yes
+        end
+        if regex_is_match(domain.name, "^range [A-Za-z0-9_.]+$") then
+            give back yes
+        end
+    end
+    give back no
+end
+
 to is_valid_kind(kind)
     if kind is "sort" or kind is "var" or kind is "const" then
         give back yes
@@ -223,6 +253,9 @@ to validate_ast(node)
             end
             if current.domain is nothing or current.body is nothing then
                 give back { valid: no, error: "Malformed finset_sum node: missing domain or body" }
+            end
+            if not _is_safe_finset_domain(current.domain) then
+                give back { valid: no, error: "Malformed finset_sum node: domain must be a variable or a finite numeric set" }
             end
             set stack to push(stack, { node: current.domain, depth: depth + 1 })
             set stack to push(stack, { node: current.body, depth: depth + 1 })

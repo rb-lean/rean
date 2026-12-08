@@ -65,6 +65,12 @@ to type_to_english(type_name)
     if type_name is "Function (Fin n) Real" then
         give back "real-valued sequence of length n"
     end
+    if type_name is "List Nat" then
+        give back "list of natural numbers"
+    end
+    if type_name is "Function Nat Int" then
+        give back "integer-valued sequence"
+    end
     give back res
 end
 

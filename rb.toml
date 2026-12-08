@@ -7,7 +7,7 @@ authors = ["authorss81", "Redblue Formal Math Contributors"]
 repository = "https://github.com/rb-lean/rean"
 
 [package.metadata.lean4]
-target_version = "4.15.0"
+target_version = "4.36.0"
 bridge_protocol = "v1"
 soundness_level = "kernel-verified"
 

@@ -152,6 +152,36 @@ module Rean
         give back regex_is_match(name, "^[A-Za-z0-9_.]+$")
     end
 
+    to _is_safe_finset_domain(domain)
+        if domain is nothing or not is_record(domain) then
+            give back no
+        end
+        if domain.kind is "var" then
+            if not _is_valid_identifier(domain.name) then
+                give back no
+            end
+            give back yes
+        end
+        if domain.kind is "const" then
+            if not is_text(domain.name) then
+                give back no
+            end
+            if domain.name is "{}" then
+                give back yes
+            end
+            if regex_is_match(domain.name, "^\\{[0-9]+(, [0-9]+)*\\}$") then
+                give back yes
+            end
+            if regex_is_match(domain.name, "^\\[[0-9]+(, [0-9]+)*\\]$") then
+                give back yes
+            end
+            if regex_is_match(domain.name, "^range [A-Za-z0-9_.]+$") then
+                give back yes
+            end
+        end
+        give back no
+    end
+
     to _arg_text(arg, depth)
         if arg is nothing then
             give back ""
@@ -203,6 +233,12 @@ module Rean
         end
         if type_name is "Function (Fin n) Real" then
             set res to "real-valued sequence of length n"
+        end
+        if type_name is "List Nat" then
+            set res to "list of natural numbers"
+        end
+        if type_name is "Function Nat Int" then
+            set res to "integer-valued sequence"
         end
         if length(res) is 0 then
             give back "unknown type"
@@ -699,6 +735,9 @@ module Rean
                 end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed finset_sum node: missing domain or body" }
+                end
+                if not _is_safe_finset_domain(current.domain) then
+                    give back { valid: no, error: "Malformed finset_sum node: domain must be a variable or a finite numeric set" }
                 end
                 set stack to push(stack, { node: current.domain, depth: depth + 1 })
                 set stack to push(stack, { node: current.body, depth: depth + 1 })

@@ -1,7 +1,7 @@
 # Rean: Lean 4 $\leftrightarrow$ Redblue Plain-English Mathematical Bridge
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Lean 4 Version](https://img.shields.io/badge/Lean-4.15.0-purple.svg)](https://leanprover.github.io/)
+[![Lean 4 Version](https://img.shields.io/badge/Lean-4.36.0-purple.svg)](https://leanprover.github.io/)
 [![Redblue VM](https://img.shields.io/badge/Redblue-Pure%20Native-crimson.svg)](https://github.com/authorss81/redblue)
 [![Orchestrator](https://img.shields.io/badge/Ops-rb--lean%2Frean--ops-brightgreen.svg)](https://github.com/rb-lean/rean-ops)
 
