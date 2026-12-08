@@ -18,7 +18,7 @@ to _arg_text(arg, depth)
     if is_text(arg) then
         give back _sanitize_text(arg)
     end
-    give back translate_expr_depth(arg, depth + 1)
+    give back _translate_expr_depth(arg, depth + 1)
 end
 
 to _binary_predicate_text(predicate_name, left_node, right_node, depth)
@@ -84,14 +84,40 @@ to type_to_english(type_name)
     if type_name is "Function Nat Int" then
         give back "integer-valued sequence"
     end
+    if type_name is "R" then
+        give back "commutative ring element"
+    end
+    if type_name is "F" then
+        give back "field element"
+    end
     give back res
 end
 
+set _translate_expr_visits to 0
+
 to translate_expr(node)
-    give back translate_expr_depth(node, 0)
+    set _translate_expr_visits to 0
+    set out to _translate_expr_depth(node, 0)
+    if length(out) > 1048576 then
+        give back "<maximum translation size exceeded>"
+    end
+    give back out
 end
 
 to translate_expr_depth(node, depth)
+    set _translate_expr_visits to 0
+    set out to _translate_expr_depth(node, depth)
+    if length(out) > 1048576 then
+        give back "<maximum translation size exceeded>"
+    end
+    give back out
+end
+
+to _translate_expr_depth(node, depth)
+    set _translate_expr_visits to _translate_expr_visits + 1
+    if _translate_expr_visits > 10000 then
+        give back "<maximum AST node budget exceeded>"
+    end
     if node is nothing then
         give back ""
     end
@@ -117,7 +143,7 @@ to translate_expr_depth(node, depth)
     end
 
     if k is "forall" then
-        set body_desc to translate_expr_depth(node.body, depth + 1)
+        set body_desc to _translate_expr_depth(node.body, depth + 1)
         set type_desc to type_to_english(node.type)
         set subject to type_desc + " " + _sanitize_text(node.param)
         if node.type is "Subgroup G" then
@@ -135,55 +161,61 @@ to translate_expr_depth(node, depth)
     end
 
     if k is "exists" then
-        set body_desc to translate_expr_depth(node.body, depth + 1)
+        set body_desc to _translate_expr_depth(node.body, depth + 1)
         set type_desc to type_to_english(node.type)
         give back "there exists some " + type_desc + " " + _sanitize_text(node.param) + " such that " + body_desc
     end
 
     if k is "implies" then
-        set c to translate_expr_depth(node.conclusion, depth + 1)
-        set p to translate_expr_depth(node.premise, depth + 1)
+        set c to _translate_expr_depth(node.conclusion, depth + 1)
+        set p to _translate_expr_depth(node.premise, depth + 1)
         give back "if " + p + ", then " + c
     end
 
     if k is "and" then
-        set l to translate_expr_depth(node.left, depth + 1)
-        set r to translate_expr_depth(node.right, depth + 1)
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
         give back "both " + l + " and " + r
     end
 
     if k is "or" then
-        set l to translate_expr_depth(node.left, depth + 1)
-        set r to translate_expr_depth(node.right, depth + 1)
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
         give back "either " + l + " or " + r
     end
 
     if k is "not" then
-        set op to translate_expr_depth(node.operand, depth + 1)
+        set op to _translate_expr_depth(node.operand, depth + 1)
         give back "it is not the case that " + op
     end
 
     if k is "equals" then
-        set l to translate_expr_depth(node.left, depth + 1)
-        set r to translate_expr_depth(node.right, depth + 1)
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
         give back l + " is equal to " + r
     end
 
+    if k is "mul" then
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
+        give back l + " multiplied by " + r
+    end
+
     if k is "greater_than" then
-        set l to translate_expr_depth(node.left, depth + 1)
-        set r to translate_expr_depth(node.right, depth + 1)
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
         give back l + " is greater than " + r
     end
 
     if k is "less_than_or_equal" then
-        set l to translate_expr_depth(node.left, depth + 1)
-        set r to translate_expr_depth(node.right, depth + 1)
+        set l to _translate_expr_depth(node.left, depth + 1)
+        set r to _translate_expr_depth(node.right, depth + 1)
         give back l + " is less than or equal to " + r
     end
 
     if k is "element_of" then
-        set el to translate_expr_depth(node.element, depth + 1)
-        set st to translate_expr_depth(node.set_expr, depth + 1)
+        set el to _translate_expr_depth(node.element, depth + 1)
+        set st to _translate_expr_depth(node.set_expr, depth + 1)
         give back el + " is an element of " + st
     end
 
@@ -192,25 +224,25 @@ to translate_expr_depth(node, depth)
             if is_record(node.fn) then
               if node.fn.kind is "const" then
                 if node.fn.name is "Nat.totient" then
-                    give back "the Euler totient of " + translate_expr_depth(node.arg, depth + 1)
+                    give back "the Euler totient of " + _translate_expr_depth(node.arg, depth + 1)
                 end
                 if node.fn.name is "Nat.divisors" then
-                    give back "the positive divisors of " + translate_expr_depth(node.arg, depth + 1)
+                    give back "the positive divisors of " + _translate_expr_depth(node.arg, depth + 1)
                 end
                 if node.fn.name is "Nat.divisorSum" then
-                    give back "the divisor sum of " + translate_expr_depth(node.arg, depth + 1)
+                    give back "the divisor sum of " + _translate_expr_depth(node.arg, depth + 1)
                 end
                 if node.fn.name is "Nat.factorial" or node.fn.name is "factorial" then
-                    give back "the factorial of " + translate_expr_depth(node.arg, depth + 1)
+                    give back "the factorial of " + _translate_expr_depth(node.arg, depth + 1)
                 end
                 if node.fn.name is "Finset.range" then
-                    give back "range " + translate_expr_depth(node.arg, depth + 1)
+                    give back "range " + _translate_expr_depth(node.arg, depth + 1)
                 end
               end
             end
         end
-        set fn_s to translate_expr_depth(node.fn, depth + 1)
-        set arg_s to translate_expr_depth(node.arg, depth + 1)
+        set fn_s to _translate_expr_depth(node.fn, depth + 1)
+        set arg_s to _translate_expr_depth(node.arg, depth + 1)
         give back fn_s + " applied to " + arg_s
     end
 
@@ -302,52 +334,52 @@ to translate_expr_depth(node, depth)
     end
 
     if k is "totient" then
-        give back "the Euler totient of " + translate_expr_depth(node.operand, depth + 1)
+        give back "the Euler totient of " + _translate_expr_depth(node.operand, depth + 1)
     end
 
     if k is "divisors" then
-        give back "the positive divisors of " + translate_expr_depth(node.operand, depth + 1)
+        give back "the positive divisors of " + _translate_expr_depth(node.operand, depth + 1)
     end
 
     if k is "divisor_sum" then
-        set dom to translate_expr_depth(node.domain, depth + 1)
-        set body to translate_expr_depth(node.body, depth + 1)
+        set dom to _translate_expr_depth(node.domain, depth + 1)
+        set body to _translate_expr_depth(node.body, depth + 1)
         give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
     end
 
     if k is "sum_range" then
-        set dom to translate_expr_depth(node.domain, depth + 1)
-        set body to translate_expr_depth(node.body, depth + 1)
+        set dom to _translate_expr_depth(node.domain, depth + 1)
+        set body to _translate_expr_depth(node.body, depth + 1)
         give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
     end
 
     if k is "finset_sum" then
-        set dom to translate_expr_depth(node.domain, depth + 1)
-        set body to translate_expr_depth(node.body, depth + 1)
+        set dom to _translate_expr_depth(node.domain, depth + 1)
+        set body to _translate_expr_depth(node.body, depth + 1)
         give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
     end
 
     if k is "padic_val" then
-        set val_base to translate_expr_depth(node.base, depth + 1)
-        set val_operand to translate_expr_depth(node.operand, depth + 1)
+        set val_base to _translate_expr_depth(node.base, depth + 1)
+        set val_operand to _translate_expr_depth(node.operand, depth + 1)
         give back "the p-adic valuation at " + val_base + " of " + val_operand
     end
 
     if k is "factorial_val" then
-        set fval_base to translate_expr_depth(node.base, depth + 1)
-        set fval_operand to translate_expr_depth(node.operand, depth + 1)
+        set fval_base to _translate_expr_depth(node.base, depth + 1)
+        set fval_operand to _translate_expr_depth(node.operand, depth + 1)
         give back "the p-adic valuation at " + fval_base + " of the factorial of " + fval_operand
     end
 
     if k is "floor_div" then
-        set num to translate_expr_depth(node.numerator, depth + 1)
-        set den to translate_expr_depth(node.denominator, depth + 1)
+        set num to _translate_expr_depth(node.numerator, depth + 1)
+        set den to _translate_expr_depth(node.denominator, depth + 1)
         give back "the floor of " + num + " divided by " + den
     end
 
     if k is "pow" then
-        set pow_base to translate_expr_depth(node.base, depth + 1)
-        set pow_exp to translate_expr_depth(node.exponent, depth + 1)
+        set pow_base to _translate_expr_depth(node.base, depth + 1)
+        set pow_exp to _translate_expr_depth(node.exponent, depth + 1)
         if node.exponent is not nothing then
             if is_record(node.exponent) then
                 if node.exponent.kind is "const" or node.exponent.kind is "var" then

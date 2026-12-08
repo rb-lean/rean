@@ -10,6 +10,19 @@ module Rean
         give back "Rean: Lean 4 <-> Redblue Plain-English Mathematical Bridge (v0.1.0)"
     end
 
+    // Context-appropriate escaping for callers that render translation text in HTML.
+    to escape_html(text)
+        if not is_text(text) then
+            give back ""
+        end
+        set out to regex_replace(text, "&", "&amp;")
+        set out to regex_replace(out, "<", "&lt;")
+        set out to regex_replace(out, ">", "&gt;")
+        set out to regex_replace(out, "\"", "&quot;")
+        set out to regex_replace(out, "'", "&#39;")
+        give back out
+    end
+
     // AST Constructors
     to make_var(name)
         give back { kind: "var", name: name }
@@ -189,7 +202,7 @@ module Rean
         if is_text(arg) then
             give back _sanitize_text(arg)
         end
-        give back Rean.translate_depth(arg, depth + 1)
+        give back Rean._translate_depth(arg, depth + 1)
     end
 
     to _binary_predicate_text(predicate_name, left_node, right_node, depth)
@@ -253,6 +266,12 @@ module Rean
         if type_name is "Function Nat Int" then
             set res to "integer-valued sequence"
         end
+        if type_name is "R" then
+            set res to "commutative ring element"
+        end
+        if type_name is "F" then
+            set res to "field element"
+        end
         if length(res) is 0 then
             give back "unknown type"
         end
@@ -262,11 +281,26 @@ module Rean
         give back res
     end
 
+    set _translate_visits to 0
+    set _translate_text_total to 0
+
     to translate(node)
-        give back Rean.translate_depth(node, 0)
+        set _translate_visits to 0
+        set _translate_text_total to 0
+        give back Rean._translate_depth(node, 0)
     end
 
     to translate_depth(node, depth)
+        set _translate_visits to 0
+        set _translate_text_total to 0
+        give back Rean._translate_depth(node, depth)
+    end
+
+    to _translate_depth(node, depth)
+        set _translate_visits to _translate_visits + 1
+        if _translate_visits > 10000 then
+            give back "<maximum AST node budget exceeded>"
+        end
         if node is nothing then
             give back ""
         end
@@ -293,7 +327,7 @@ module Rean
             end
         end
         if node.kind is "forall" then
-            set forall_body to Rean.translate_depth(node.body, depth + 1)
+            set forall_body to Rean._translate_depth(node.body, depth + 1)
             set forall_type to type_to_english(node.type)
             set subject to forall_type + " " + _sanitize_text(node.param)
             if node.type is "Subgroup G" then
@@ -314,47 +348,52 @@ module Rean
             end
         end
         if node.kind is "exists" then
-            set exists_body to Rean.translate_depth(node.body, depth + 1)
+            set exists_body to Rean._translate_depth(node.body, depth + 1)
             set exists_type to type_to_english(node.type)
             set res to "there exists some " + exists_type + " " + _sanitize_text(node.param) + " such that " + exists_body
         end
         if node.kind is "implies" then
-            set implies_conclusion to Rean.translate_depth(node.conclusion, depth + 1)
-            set implies_premise to Rean.translate_depth(node.premise, depth + 1)
+            set implies_conclusion to Rean._translate_depth(node.conclusion, depth + 1)
+            set implies_premise to Rean._translate_depth(node.premise, depth + 1)
             set res to "if " + implies_premise + ", then " + implies_conclusion
         end
         if node.kind is "and" then
-            set and_left to Rean.translate_depth(node.left, depth + 1)
-            set and_right to Rean.translate_depth(node.right, depth + 1)
+            set and_left to Rean._translate_depth(node.left, depth + 1)
+            set and_right to Rean._translate_depth(node.right, depth + 1)
             set res to "both " + and_left + " and " + and_right
         end
         if node.kind is "or" then
-            set or_left to Rean.translate_depth(node.left, depth + 1)
-            set or_right to Rean.translate_depth(node.right, depth + 1)
+            set or_left to Rean._translate_depth(node.left, depth + 1)
+            set or_right to Rean._translate_depth(node.right, depth + 1)
             set res to "either " + or_left + " or " + or_right
         end
         if node.kind is "not" then
-            set not_operand to Rean.translate_depth(node.operand, depth + 1)
+            set not_operand to Rean._translate_depth(node.operand, depth + 1)
             set res to "it is not the case that " + not_operand
         end
         if node.kind is "equals" then
-            set equals_left to Rean.translate_depth(node.left, depth + 1)
-            set equals_right to Rean.translate_depth(node.right, depth + 1)
+            set equals_left to Rean._translate_depth(node.left, depth + 1)
+            set equals_right to Rean._translate_depth(node.right, depth + 1)
             set res to equals_left + " is equal to " + equals_right
         end
+        if node.kind is "mul" then
+            set mul_left to Rean._translate_depth(node.left, depth + 1)
+            set mul_right to Rean._translate_depth(node.right, depth + 1)
+            set res to mul_left + " multiplied by " + mul_right
+        end
         if node.kind is "greater_than" then
-            set gt_left to Rean.translate_depth(node.left, depth + 1)
-            set gt_right to Rean.translate_depth(node.right, depth + 1)
+            set gt_left to Rean._translate_depth(node.left, depth + 1)
+            set gt_right to Rean._translate_depth(node.right, depth + 1)
             set res to gt_left + " is greater than " + gt_right
         end
         if node.kind is "less_than_or_equal" then
-            set le_left to Rean.translate_depth(node.left, depth + 1)
-            set le_right to Rean.translate_depth(node.right, depth + 1)
+            set le_left to Rean._translate_depth(node.left, depth + 1)
+            set le_right to Rean._translate_depth(node.right, depth + 1)
             set res to le_left + " is less than or equal to " + le_right
         end
         if node.kind is "element_of" then
-            set el to Rean.translate_depth(node.element, depth + 1)
-            set st to Rean.translate_depth(node.set_expr, depth + 1)
+            set el to Rean._translate_depth(node.element, depth + 1)
+            set st to Rean._translate_depth(node.set_expr, depth + 1)
             set res to el + " is an element of " + st
         end
         if node.kind is "app" then
@@ -362,26 +401,26 @@ module Rean
                 if is_record(node.fn) then
                     if node.fn.kind is "const" then
                         if node.fn.name is "Nat.totient" then
-                            set res to "the Euler totient of " + Rean.translate_depth(node.arg, depth + 1)
+                            set res to "the Euler totient of " + Rean._translate_depth(node.arg, depth + 1)
                         end
                         if node.fn.name is "Nat.divisors" then
-                            set res to "the positive divisors of " + Rean.translate_depth(node.arg, depth + 1)
+                            set res to "the positive divisors of " + Rean._translate_depth(node.arg, depth + 1)
                         end
                         if node.fn.name is "Nat.divisorSum" then
-                            set res to "the divisor sum of " + Rean.translate_depth(node.arg, depth + 1)
+                            set res to "the divisor sum of " + Rean._translate_depth(node.arg, depth + 1)
                         end
                         if node.fn.name is "Nat.factorial" or node.fn.name is "factorial" then
-                            set res to "the factorial of " + Rean.translate_depth(node.arg, depth + 1)
+                            set res to "the factorial of " + Rean._translate_depth(node.arg, depth + 1)
                         end
                         if node.fn.name is "Finset.range" then
-                            set res to "range " + Rean.translate_depth(node.arg, depth + 1)
+                            set res to "range " + Rean._translate_depth(node.arg, depth + 1)
                         end
                     end
                 end
             end
             if res is "unknown mathematical expression" then
-                set app_fn to Rean.translate_depth(node.fn, depth + 1)
-                set app_arg to Rean.translate_depth(node.arg, depth + 1)
+                set app_fn to Rean._translate_depth(node.fn, depth + 1)
+                set app_arg to Rean._translate_depth(node.arg, depth + 1)
                 set res to app_fn + " applied to " + app_arg
             end
         end
@@ -475,44 +514,44 @@ module Rean
             end
         end
         if node.kind is "totient" then
-            set res to "the Euler totient of " + Rean.translate_depth(node.operand, depth + 1)
+            set res to "the Euler totient of " + Rean._translate_depth(node.operand, depth + 1)
         end
         if node.kind is "divisors" then
-            set res to "the positive divisors of " + Rean.translate_depth(node.operand, depth + 1)
+            set res to "the positive divisors of " + Rean._translate_depth(node.operand, depth + 1)
         end
         if node.kind is "divisor_sum" then
-            set dom to Rean.translate_depth(node.domain, depth + 1)
-            set body to Rean.translate_depth(node.body, depth + 1)
+            set dom to Rean._translate_depth(node.domain, depth + 1)
+            set body to Rean._translate_depth(node.body, depth + 1)
             set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
         end
         if node.kind is "sum_range" then
-            set dom to Rean.translate_depth(node.domain, depth + 1)
-            set body to Rean.translate_depth(node.body, depth + 1)
+            set dom to Rean._translate_depth(node.domain, depth + 1)
+            set body to Rean._translate_depth(node.body, depth + 1)
             set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
         end
         if node.kind is "finset_sum" then
-            set dom to Rean.translate_depth(node.domain, depth + 1)
-            set body to Rean.translate_depth(node.body, depth + 1)
+            set dom to Rean._translate_depth(node.domain, depth + 1)
+            set body to Rean._translate_depth(node.body, depth + 1)
             set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
         end
         if node.kind is "padic_val" then
-            set val_base to Rean.translate_depth(node.base, depth + 1)
-            set val_operand to Rean.translate_depth(node.operand, depth + 1)
+            set val_base to Rean._translate_depth(node.base, depth + 1)
+            set val_operand to Rean._translate_depth(node.operand, depth + 1)
             set res to "the p-adic valuation at " + val_base + " of " + val_operand
         end
         if node.kind is "factorial_val" then
-            set fval_base to Rean.translate_depth(node.base, depth + 1)
-            set fval_operand to Rean.translate_depth(node.operand, depth + 1)
+            set fval_base to Rean._translate_depth(node.base, depth + 1)
+            set fval_operand to Rean._translate_depth(node.operand, depth + 1)
             set res to "the p-adic valuation at " + fval_base + " of the factorial of " + fval_operand
         end
         if node.kind is "floor_div" then
-            set num to Rean.translate_depth(node.numerator, depth + 1)
-            set den to Rean.translate_depth(node.denominator, depth + 1)
+            set num to Rean._translate_depth(node.numerator, depth + 1)
+            set den to Rean._translate_depth(node.denominator, depth + 1)
             set res to "the floor of " + num + " divided by " + den
         end
         if node.kind is "pow" then
-            set pow_base to Rean.translate_depth(node.base, depth + 1)
-            set pow_exp to Rean.translate_depth(node.exponent, depth + 1)
+            set pow_base to Rean._translate_depth(node.base, depth + 1)
+            set pow_exp to Rean._translate_depth(node.exponent, depth + 1)
             set res to pow_base + " raised to the power " + pow_exp
             if node.exponent is not nothing then
                 if is_record(node.exponent) then
@@ -528,6 +567,10 @@ module Rean
             end
         end
 
+        set _translate_text_total to _translate_text_total + length(res)
+        if _translate_text_total > 1048576 then
+            give back "<maximum translation size exceeded>"
+        end
         give back res
     end
 
@@ -539,6 +582,10 @@ module Rean
             give back "Theorem: unavailable"
         end
         set header to "Theorem '" + _sanitize_text(thm.name) + "': "
+        set ast_check to Rean.validate_ast(thm.statement)
+        if not ast_check.valid then
+            give back header + "<invalid statement: " + _sanitize_text(ast_check.error) + ">"
+        end
         set stmt to Rean.translate_depth(thm.statement, 0)
         give back header + stmt
     end
@@ -605,7 +652,7 @@ module Rean
         if kind is "implies" or kind is "and" or kind is "or" or kind is "not" then
             give back yes
         end
-        if kind is "equals" or kind is "greater_than" or kind is "less_than_or_equal" then
+        if kind is "equals" or kind is "greater_than" or kind is "less_than_or_equal" or kind is "mul" then
             give back yes
         end
         if kind is "element_of" or kind is "predicate" or kind is "app" then
@@ -698,7 +745,7 @@ module Rean
                 set stack to push(stack, { node: current.conclusion, depth: depth + 1 })
             end
 
-            if k is "and" or k is "or" or k is "equals" or k is "greater_than" or k is "less_than_or_equal" then
+            if k is "and" or k is "or" or k is "equals" or k is "greater_than" or k is "less_than_or_equal" or k is "mul" then
                 if current.left is nothing or current.right is nothing then
                     give back { valid: no, error: "Malformed " + k + " node: missing left or right operand" }
                 end
@@ -759,6 +806,9 @@ module Rean
                 end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
+                end
+                if not _is_safe_finset_domain(current.domain) then
+                    give back { valid: no, error: "Malformed sum_range node: domain must be a variable or a finite numeric set" }
                 end
                 set stack to push(stack, { node: current.domain, depth: depth + 1 })
                 set stack to push(stack, { node: current.body, depth: depth + 1 })

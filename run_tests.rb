@@ -17,6 +17,7 @@ import FibonacciSum as fib
 import GcdFibonacci as gcd_fib
 import LegendreFormula as legendre
 import EuclidLemma as euclid_lemma
+import GeometricSeries as geometric
 
 say "=== Running Rean Test Suite ==="
 
@@ -256,6 +257,39 @@ expect contains(euclid_lemma_imports[1], "Init.Data.Nat.Coprime") to be yes
 expect euclid_lemma_imports[2] to be "Nat.Prime"
 expect euclid_lemma_imports[3] to be "Nat.Coprime.dvd_of_dvd_mul_left"
 
+// 13c. Finite Geometric Series Translation, Proof & AST Roundtrip
+say "[13c/16] Testing finite geometric series formula..."
+set geometric_thm to geometric.get_theorem()
+set geometric_trans to rean.translate_theorem(geometric_thm)
+say "  Translation: " + geometric_trans
+say rean.explain_proof(geometric_thm)
+set geometric_roundtrip to geometric.verify_roundtrip()
+say "  AST roundtrip: " + geometric_roundtrip.reason
+
+set geometric_ratio_thm to geometric.get_ratio_theorem()
+set geometric_ratio_trans to rean.translate_theorem(geometric_ratio_thm)
+say "  Ratio translation: " + geometric_ratio_trans
+say rean.explain_proof(geometric_ratio_thm)
+set geometric_ratio_roundtrip to geometric.verify_roundtrip()
+say "  AST roundtrip: " + geometric_ratio_roundtrip.reason
+
+set geometric_sum to geometric.get_geometric_sum()
+expect geometric_sum.kind to be "sum_range"
+expect geometric_sum.binder to be "i"
+expect geometric_sum.domain.name to be "range n"
+expect geometric_sum.body.kind to be "pow"
+expect geometric_sum.body.base.name to be "q"
+expect geometric_sum.body.exponent.name to be "i"
+
+set geometric_lemmas to geometric.get_lemmas()
+expect is_list(geometric_lemmas) to be yes
+expect length(geometric_lemmas) to be 2
+expect geometric_lemmas[0].kind to be "tactic_step"
+expect contains(geometric_lemmas[0].tactic, "geomSum_succ") to be yes
+expect geometric_lemmas[1].kind to be "tactic_step"
+expect contains(geometric_lemmas[1].tactic, "pow_succ_reusable") to be yes
+expect contains(geometric_lemmas[1].explanation, "pow_succ_reusable") to be yes
+
 // 14. Soundness Audit
 say "[14/15] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
@@ -272,6 +306,7 @@ set audit_fib to rean.audit(fib_thm)
 set audit_gcd_fib to rean.audit(gcd_fib_thm)
 set audit_legendre to rean.audit(legendre_thm)
 set audit_euclid_lemma to rean.audit(euclid_lemma_thm)
+set audit_geometric to rean.audit(geometric_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -286,6 +321,7 @@ say "  Fibonacci sum audit: " + audit_fib.reason
 say "  GCD of Fibonacci numbers audit: " + audit_gcd_fib.reason
 say "  Legendre formula audit: " + audit_legendre.reason
 say "  Euclid lemma audit: " + audit_euclid_lemma.reason
+say "  Geometric series audit: " + audit_geometric.reason
 
 // 15. Hard assertions: the gate must fail on any regression
 say "[15/15] Running hard assertions..."
@@ -885,6 +921,7 @@ expect audit_odd.sound to be yes
 expect audit_fib.sound to be yes
 expect audit_gcd_fib.sound to be yes
 expect audit_legendre.sound to be yes
+expect audit_geometric.sound to be yes
 
 expect h_roundtrip.ok to be yes
 expect b_roundtrip.ok to be yes
@@ -897,6 +934,8 @@ expect fib_roundtrip.ok to be yes
 expect gcd_fib_roundtrip.ok to be yes
 expect legendre_roundtrip.ok to be yes
 expect euclid_lemma_roundtrip.ok to be yes
+expect geometric_roundtrip.ok to be yes
+expect geometric_ratio_roundtrip.ok to be yes
 
 expect audit_euclid_lemma.sound to be yes
 expect audit_euclid_lemma.kernel_verified to be no
@@ -957,6 +996,150 @@ expect contains(euclid_lemma_lean_src, "sorry") to be no
 expect contains(euclid_lemma_lean_src, "admit") to be no
 expect contains(euclid_lemma_lean_src, "sorryAx") to be no
 
+set geometric_audit to rean.audit(geometric_thm)
+expect geometric_audit.sound to be yes
+expect geometric_audit.kernel_verified to be no
+expect geometric_audit.verification to be "structural"
+expect contains(geometric_audit.reason, "geometric_series") to be yes
+expect contains(geometric_audit.reason, "structural") to be yes
+expect contains(geometric_audit.reason, "kernel-verified") to be no
+
+set geometric_stmt to geometric_thm.statement
+expect geometric_stmt.kind to be "forall"
+expect geometric_stmt.param to be "q"
+expect geometric_stmt.type to be "R"
+expect geometric_stmt.body.kind to be "forall"
+expect geometric_stmt.body.param to be "n"
+expect geometric_stmt.body.type to be "Nat"
+expect geometric_stmt.body.body.kind to be "equals"
+expect geometric_stmt.body.body.left.kind to be "mul"
+expect geometric_stmt.body.body.left.left.name to be "q - 1"
+expect geometric_stmt.body.body.left.right.kind to be "sum_range"
+expect geometric_stmt.body.body.left.right.binder to be "i"
+expect geometric_stmt.body.body.left.right.domain.name to be "range n"
+expect geometric_stmt.body.body.left.right.body.kind to be "pow"
+expect geometric_stmt.body.body.left.right.body.base.name to be "q"
+expect geometric_stmt.body.body.left.right.body.exponent.name to be "i"
+expect geometric_stmt.body.body.right.name to be "q^n - 1"
+expect rean.validate_ast(geometric_stmt).valid to be yes
+
+set geometric_scaled to geometric.get_scaled_geometric_sum()
+expect geometric_scaled.kind to be "mul"
+expect rean.validate_ast(geometric_scaled).valid to be yes
+
+set geometric_walk to rean.explain_proof(geometric_thm)
+expect contains(geometric_walk, "intro q n") to be yes
+expect contains(geometric_walk, "induction n with") to be yes
+expect contains(geometric_walk, "rw [geomSum, CR.mul_add, ih, sub_one_mul_pow]") to be yes
+expect contains(geometric_walk, "sub_one_mul_pow") to be yes
+expect contains(geometric_walk, "exact sub_one_add_sub") to be yes
+expect contains(geometric_walk, "Q.E.D.") to be yes
+expect contains(geometric_walk, "Finset.sum_range_succ") to be no
+expect contains(geometric_walk, "Finset.mul_sum") to be no
+expect contains(geometric_walk, "[field_simp]") to be no
+expect contains(geometric_walk, "[ring]") to be no
+
+set geometric_ratio_stmt to geometric_ratio_thm.statement
+expect geometric_ratio_thm.name to be "geometric_series_ratio_ne_one"
+expect geometric_ratio_stmt.kind to be "forall"
+expect geometric_ratio_stmt.param to be "q"
+expect geometric_ratio_stmt.type to be "F"
+expect geometric_ratio_stmt.body.kind to be "forall"
+expect geometric_ratio_stmt.body.param to be "n"
+expect geometric_ratio_stmt.body.body.kind to be "implies"
+expect geometric_ratio_stmt.body.body.premise.kind to be "not"
+expect geometric_ratio_stmt.body.body.conclusion.kind to be "equals"
+expect geometric_ratio_stmt.body.body.conclusion.left.kind to be "sum_range"
+expect geometric_ratio_stmt.body.body.conclusion.left.binder to be "i"
+expect geometric_ratio_stmt.body.body.conclusion.left.domain.name to be "range n"
+expect geometric_ratio_stmt.body.body.conclusion.left.body.kind to be "pow"
+expect geometric_ratio_stmt.body.body.conclusion.left.body.base.name to be "q"
+expect geometric_ratio_stmt.body.body.conclusion.left.body.exponent.name to be "i"
+expect geometric_ratio_stmt.body.body.conclusion.right.name to be "(q^n - 1) / (q - 1)"
+
+set geometric_ratio_walk to rean.explain_proof(geometric_ratio_thm)
+expect contains(geometric_ratio_walk, "apply geometric_series_ratio q n") to be yes
+expect contains(geometric_ratio_walk, "sub_add_cancel") to be yes
+expect contains(geometric_ratio_walk, "Q.E.D.") to be yes
+expect contains(geometric_ratio_walk, "[field_simp]") to be no
+expect contains(geometric_ratio_walk, "[ring]") to be no
+
+set geometric_reusable_lemmas to geometric.get_lemmas()
+expect is_list(geometric_reusable_lemmas) to be yes
+expect length(geometric_reusable_lemmas) to be 2
+expect contains(geometric_reusable_lemmas[0].tactic, "geomSum_succ") to be yes
+expect contains(geometric_reusable_lemmas[0].explanation, "geomSum_succ") to be yes
+expect contains(geometric_reusable_lemmas[1].tactic, "pow_succ_reusable") to be yes
+
+set geometric_lean_src to files_read("lean/geometric_series.lean")
+expect contains(geometric_lean_src, "class CommRing") to be yes
+expect contains(geometric_lean_src, "class Field") to be yes
+expect contains(geometric_lean_src, "def geomSum") to be yes
+expect contains(geometric_lean_src, "theorem geomSum_succ") to be yes
+expect contains(geometric_lean_src, "theorem pow_succ_reusable") to be yes
+expect contains(geometric_lean_src, "theorem sub_one_mul_pow") to be yes
+expect contains(geometric_lean_src, "theorem geomSum_mul") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series_ne_one") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series_forall") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series_ratio") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series_ratio_ne_one") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series_int") to be yes
+expect contains(geometric_lean_src, "theorem geometric_series_rat") to be yes
+expect contains(geometric_lean_src, "#print axioms geometric_series") to be yes
+expect contains(geometric_lean_src, "rw [geomSum, CR.mul_zero, CR.pow_zero]") to be yes
+expect contains(geometric_lean_src, "rw [geomSum, CR.mul_add, ih, sub_one_mul_pow]") to be yes
+expect contains(geometric_lean_src, "exact sub_one_add_sub (q ^ n) (q ^ (n + 1))") to be yes
+expect contains(geometric_lean_src, "apply eq_div_of_mul_eq hq") to be yes
+expect contains(geometric_lean_src, "rw [FR.mul_comm]") to be yes
+expect contains(geometric_lean_src, "exact geomSum_mul q n") to be yes
+expect contains(geometric_lean_src, "apply geometric_series_ratio q n") to be yes
+expect contains(geometric_lean_src, "Lean.collectAxioms") to be yes
+expect contains(geometric_lean_src, "unexpected axioms") to be yes
+expect contains(geometric_lean_src, "geomSum (2 : Int) 5 = 31") to be yes
+expect contains(geometric_lean_src, "geomSum (2 : Int) 3 ≠ 8") to be yes
+expect contains(geometric_lean_src, "sorry") to be no
+expect contains(geometric_lean_src, "admit") to be no
+expect contains(geometric_lean_src, "sorryAx") to be no
+expect contains(geometric_lean_src, "native_decide") to be no
+expect contains(geometric_lean_src, "implemented_by") to be no
+expect contains(geometric_lean_src, "ofReduceBool") to be no
+
+set geometric_unsafe_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "q" } })
+expect geometric_unsafe_domain.valid to be no
+expect contains(geometric_unsafe_domain.error, "sum_range") to be yes
+expect contains(geometric_unsafe_domain.error, "domain") to be yes
+
+set geometric_unsafe_var_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: "../escape" }, body: { kind: "var", name: "q" } })
+expect geometric_unsafe_var_domain.valid to be no
+
+set geometric_safe_range_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "range n" }, body: { kind: "var", name: "q" } })
+expect geometric_safe_range_domain.valid to be yes
+
+set geometric_safe_numeric_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "{0, 1, 2}" }, body: { kind: "var", name: "q" } })
+expect geometric_safe_numeric_domain.valid to be yes
+
+set geometric_bad_domain_theorem to { kind: "theorem", name: "bad_geometric", statement: { kind: "sum_range", binder: "i", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "q" } }, proof_steps: [] }
+set geometric_bad_domain_text to rean.translate_theorem(geometric_bad_domain_theorem)
+expect contains(geometric_bad_domain_text, "invalid statement") to be yes
+expect contains(geometric_bad_domain_text, "../../etc/passwd") to be no
+
+set geometric_escaped to rean.escape_html("<script>alert('x') & y</script>")
+expect contains(geometric_escaped, "<script>") to be no
+expect contains(geometric_escaped, "&lt;script&gt;") to be yes
+expect contains(geometric_escaped, "&amp;") to be yes
+expect contains(geometric_escaped, "&#39;") to be yes
+
+set geometric_shared_node to { kind: "var", name: "q" }
+set geometric_shared_i to 0
+while geometric_shared_i < 20
+    set geometric_shared_node to { kind: "and", left: geometric_shared_node, right: geometric_shared_node }
+    set geometric_shared_i to geometric_shared_i + 1
+end
+expect contains(rean.translate(geometric_shared_node), "maximum AST node budget exceeded") to be yes
+
+expect files_read("modules/GeometricSeries.rb") to be files_read("theorems/geometric_series.rb")
+
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
@@ -964,5 +1147,7 @@ expect rean.verify_roundtrip_ast(odd_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(fib_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(gcd_fib_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(legendre_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(geometric_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(geometric_ratio_thm.statement).ok to be yes
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="

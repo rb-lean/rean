@@ -85,7 +85,7 @@ to is_valid_kind(kind)
     if kind is "implies" or kind is "and" or kind is "or" or kind is "not" then
         give back yes
     end
-    if kind is "equals" or kind is "greater_than" or kind is "less_than_or_equal" then
+    if kind is "equals" or kind is "greater_than" or kind is "less_than_or_equal" or kind is "mul" then
         give back yes
     end
     if kind is "element_of" or kind is "predicate" or kind is "app" then
@@ -178,7 +178,7 @@ to validate_ast(node)
             set stack to push(stack, { node: current.conclusion, depth: depth + 1 })
         end
 
-        if k is "and" or k is "or" or k is "equals" or k is "greater_than" or k is "less_than_or_equal" then
+        if k is "and" or k is "or" or k is "equals" or k is "greater_than" or k is "less_than_or_equal" or k is "mul" then
             if current.left is nothing or current.right is nothing then
                 give back { valid: no, error: "Malformed " + k + " node: missing left or right operand" }
             end
@@ -239,6 +239,9 @@ to validate_ast(node)
             end
             if current.domain is nothing or current.body is nothing then
                 give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
+            end
+            if not _is_safe_finset_domain(current.domain) then
+                give back { valid: no, error: "Malformed sum_range node: domain must be a variable or a finite numeric set" }
             end
             set stack to push(stack, { node: current.domain, depth: depth + 1 })
             set stack to push(stack, { node: current.body, depth: depth + 1 })
