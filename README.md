@@ -43,10 +43,8 @@ rean/
 ├── AGENTS.md               # Standing technical standards for autonomous contributors
 ├── .coderabbit.yaml        # AI-assisted code review gate
 ├── src/
-│   ├── lib.rb              # Main library interface & CLI dispatch
-│   ├── ast.rb              # Lean 4 AST & InfoTree data models
-│   ├── translator.rb       # Deterministic AST -> Plain-English converter
-│   └── verifier.rb         # Mathematical soundness auditor
+│   ├── lib.rb              # Canonical Rean module: translation, validation & audit
+│   └── ast.rb              # Lean 4 AST & InfoTree data models
 ├── theorems/               # Canonical formalized theorems & translations
 │   ├── euclid_primes.rb    # Infinitude of prime numbers
 │   ├── pythagoras.rb       # Pythagorean theorem in Euclidean geometry

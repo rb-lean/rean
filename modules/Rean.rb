@@ -223,6 +223,30 @@ module Rean
         give back left_text + " divides " + _binary_right_text
     end
 
+    // Exact argument arity for the predefined predicates. A result of 0 means
+    // the predicate has no fixed arity and keeps the generic fallback.
+    to _predicate_arity(name)
+        if name is "Dvd" or name is "Nat.dvd" or name is "Nat.Dvd" then
+            give back 2
+        end
+        if name is "Gcd" or name is "Nat.gcd" then
+            give back 2
+        end
+        if name is "Coprime" or name is "Nat.Coprime" then
+            give back 2
+        end
+        if name is "ModEq" or name is "Nat.ModEq" then
+            give back 3
+        end
+        if name is "Prime" or name is "Nat.Prime" or name is "Irrational" or name is "Even" or name is "Odd" then
+            give back 1
+        end
+        if name is "IsRightTriangle" then
+            give back 3
+        end
+        give back 0
+    end
+
     // Translation Engine
     to type_to_english(type_name)
         if type_name is nothing then
@@ -449,22 +473,22 @@ module Rean
                     set pargs to nothing
                 end
             end
-            if pname is "Dvd" or pname is "Nat.dvd" then
-                if pargs is nothing then
-                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
+            set expected_arity to _predicate_arity(pname)
+            if expected_arity > 0 then
+                if pargs is not nothing then
+                    if not (length(pargs) is expected_arity) then
+                        give back "<invalid " + _sanitize_text(pname) + ": expected exactly " + to_text(expected_arity) + " arguments>"
+                    end
+                else
+                    if pname is "Dvd" or pname is "Nat.dvd" or pname is "Nat.Dvd" or pname is "Gcd" or pname is "Nat.gcd" or pname is "Coprime" or pname is "Nat.Coprime" or pname is "ModEq" or pname is "Nat.ModEq" then
+                        give back "<invalid " + _sanitize_text(pname) + ": expected exactly " + to_text(expected_arity) + " arguments>"
+                    end
                 end
-                if not (length(pargs) is 2) then
-                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
-                end
+            end
+            if pname is "Dvd" or pname is "Nat.dvd" or pname is "Nat.Dvd" then
                 give back _binary_predicate_text(pname, pargs[0], pargs[1], depth)
             end
             if pname is "Gcd" or pname is "Nat.gcd" then
-                if pargs is nothing then
-                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
-                end
-                if not (length(pargs) is 2) then
-                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 2 arguments>"
-                end
                 give back _binary_predicate_text(pname, pargs[0], pargs[1], depth)
             end
             set first_arg to ""
@@ -476,50 +500,50 @@ module Rean
                 end
             end
             if pname is "Prime" or pname is "Nat.Prime" then
+                if pargs is nothing and ptarget is nothing then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 1 argument>"
+                end
                 set res to first_arg + " is a prime number"
             end
             if pname is "Irrational" then
+                if pargs is nothing and ptarget is nothing then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 1 argument>"
+                end
                 set res to first_arg + " is an irrational number"
             end
             if pname is "Even" then
+                if pargs is nothing and ptarget is nothing then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 1 argument>"
+                end
                 set res to first_arg + " is an even integer"
             end
             if pname is "Odd" then
+                if pargs is nothing and ptarget is nothing then
+                    give back "<invalid " + _sanitize_text(pname) + ": expected exactly 1 argument>"
+                end
                 set res to first_arg + " is an odd integer"
             end
             if pname is "IsRightTriangle" then
+                if pargs is nothing then
+                    if node.a is nothing or node.b is nothing or node.c is nothing then
+                        give back "<invalid " + _sanitize_text(pname) + ": expected exactly 3 arguments>"
+                    end
+                end
                 set side_a to _arg_text(node.a, depth)
                 set side_b to _arg_text(node.b, depth)
                 set side_c to _arg_text(node.c, depth)
                 if pargs is not nothing then
-                    if length(pargs) >= 3 then
-                        set side_a to _arg_text(pargs[0], depth)
-                        set side_b to _arg_text(pargs[1], depth)
-                        set side_c to _arg_text(pargs[2], depth)
-                    end
+                    set side_a to _arg_text(pargs[0], depth)
+                    set side_b to _arg_text(pargs[1], depth)
+                    set side_c to _arg_text(pargs[2], depth)
                 end
                 set res to "the triangle with side lengths " + side_a + ", " + side_b + ", and hypotenuse " + side_c + " forms a right triangle"
             end
             if pname is "Coprime" or pname is "Nat.Coprime" then
-                if pargs is not nothing then
-                    if length(pargs) >= 2 then
-                        set res to _arg_text(pargs[0], depth) + " and " + _arg_text(pargs[1], depth) + " are coprime"
-                    end
-                end
+                set res to _arg_text(pargs[0], depth) + " and " + _arg_text(pargs[1], depth) + " are coprime"
             end
             if pname is "ModEq" or pname is "Nat.ModEq" then
-                if pargs is not nothing then
-                    if length(pargs) >= 3 then
-                        set res to _arg_text(pargs[0], depth) + " is congruent to " + _arg_text(pargs[1], depth) + " modulo " + _arg_text(pargs[2], depth)
-                    end
-                end
-            end
-            if pname is "Dvd" or pname is "Nat.Dvd" then
-                if pargs is not nothing then
-                    if length(pargs) >= 2 then
-                        set res to _arg_text(pargs[0], depth) + " divides " + _arg_text(pargs[1], depth)
-                    end
-                end
+                set res to _arg_text(pargs[0], depth) + " is congruent to " + _arg_text(pargs[1], depth) + " modulo " + _arg_text(pargs[2], depth)
             end
             if res is "unknown mathematical expression" then
                 if first_arg is "" then
@@ -929,15 +953,19 @@ module Rean
                 if length(current.name) > 4096 then
                     give back { valid: no, error: "Malformed predicate node: name exceeds the maximum length" }
                 end
-                if current.name is "Gcd" or current.name is "Nat.gcd" or current.name is "Dvd" or current.name is "Nat.dvd" then
-                    if current.args is nothing then
-                        give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly 2 arguments" }
-                    end
-                    if not is_list(current.args) then
-                        give back { valid: no, error: "Malformed predicate node: args must be a list" }
-                    end
-                    if not (length(current.args) is 2) then
-                        give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly 2 arguments" }
+                set expected_arity to _predicate_arity(current.name)
+                if expected_arity > 0 then
+                    if current.args is not nothing then
+                        if not is_list(current.args) then
+                            give back { valid: no, error: "Malformed predicate node: args must be a list" }
+                        end
+                        if not (length(current.args) is expected_arity) then
+                            give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly " + to_text(expected_arity) + " arguments" }
+                        end
+                    else
+                        if current.name is "Dvd" or current.name is "Nat.dvd" or current.name is "Nat.Dvd" or current.name is "Gcd" or current.name is "Nat.gcd" or current.name is "Coprime" or current.name is "Nat.Coprime" or current.name is "ModEq" or current.name is "Nat.ModEq" then
+                            give back { valid: no, error: "Malformed predicate node: " + current.name + " requires exactly " + to_text(expected_arity) + " arguments" }
+                        end
                     end
                 end
                 set has_payload to no

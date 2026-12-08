@@ -21,10 +21,8 @@ rean/
 ├── AGENTS.md               # Agent guidelines
 ├── .coderabbit.yaml        # CodeRabbit gate
 ├── src/
-│   ├── lib.rb              # Main module entry
-│   ├── ast.rb              # Lean 4 AST node structures
-│   ├── translator.rb       # Deterministic natural language synthesis
-│   └── verifier.rb         # Soundness and round-trip verification
+│   ├── lib.rb              # Canonical Rean module (translation, validation, audit)
+│   └── ast.rb              # Lean 4 AST node structures
 ├── theorems/               # Canonical theorem definitions & exports
 └── tests/                  # Verification test suite
     └── run.rb              # Master test suite runner

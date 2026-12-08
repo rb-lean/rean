@@ -13,6 +13,7 @@ import ChineseRemainder as crt
 import ChineseRemainderTheorem as crt_thm
 import LagrangeTheorem as lagrange
 import EulerTotient as euler
+import EulerTheorem as euler_theorem
 import SumOddNumbers as odd
 import NicomachusSumCubes as nicomachus
 import FibonacciSum as fib
@@ -290,6 +291,142 @@ say "  Translation: " + euler_trans
 say rean.explain_proof(euler_thm)
 set euler_roundtrip to euler.verify_roundtrip()
 say "  AST roundtrip: " + euler_roundtrip.reason
+
+// 10b. Euler's Theorem for Modular Exponentiation Translation, Proof & AST Roundtrip
+say "[10b/16] Testing Euler's theorem for modular exponentiation..."
+set euler_theorem_thm to euler_theorem.get_theorem()
+set euler_theorem_trans to rean.translate_theorem(euler_theorem_thm)
+say "  Translation: " + euler_theorem_trans
+expect euler_theorem_trans to be "Theorem 'euler_theorem': for every natural number a, for every natural number n, if a and n are coprime, then if n is greater than 0, then a raised to the power the Euler totient of n is congruent to 1 modulo n holds"
+expect contains(euler_theorem_trans, "<invalid") to be no
+expect euler_theorem_thm.name to be "euler_theorem"
+expect euler_theorem_thm.params[2] to be "hcop : Nat.Coprime a n"
+expect euler_theorem_thm.params[3] to be "hn : 0 < n"
+set et_forall_a to euler_theorem_thm.statement
+expect et_forall_a.kind to be "forall"
+expect et_forall_a.param to be "a"
+set et_forall_n to et_forall_a.body
+expect et_forall_n.kind to be "forall"
+expect et_forall_n.param to be "n"
+set et_coprime to et_forall_n.body.premise
+expect et_coprime.kind to be "predicate"
+expect et_coprime.name to be "Coprime"
+expect et_coprime.args[0] to be "a"
+expect et_coprime.args[1] to be "n"
+set et_positive to et_forall_n.body.conclusion.premise
+expect et_positive.kind to be "greater_than"
+expect et_positive.left.name to be "n"
+expect et_positive.right.name to be "0"
+set et_conclusion to et_forall_n.body.conclusion.conclusion
+expect et_conclusion.kind to be "predicate"
+expect et_conclusion.name to be "ModEq"
+expect et_conclusion.args[2].name to be "n"
+expect et_conclusion.args[0].kind to be "pow"
+expect et_conclusion.args[0].base.name to be "a"
+expect et_conclusion.args[0].exponent.kind to be "app"
+expect et_conclusion.args[0].exponent.fn.name to be "Nat.totient"
+expect et_conclusion.args[0].exponent.arg.name to be "n"
+expect et_conclusion.args[1].kind to be "const"
+expect et_conclusion.args[1].name to be "1"
+set euler_theorem_walk to rean.explain_proof(euler_theorem_thm)
+expect contains(euler_theorem_walk, "reducedResidues") to be yes
+expect contains(euler_theorem_walk, "mulIndex_mem") to be yes
+expect contains(euler_theorem_walk, "mulIndex_inj") to be yes
+expect contains(euler_theorem_walk, "hpermResidues") to be yes
+expect contains(euler_theorem_walk, "residueProduct_coprime") to be yes
+expect contains(euler_theorem_walk, "mod_eq_of_mul_mod_eq_left") to be yes
+expect contains(euler_theorem_walk, "Q.E.D.") to be yes
+set euler_theorem_audit to rean.audit(euler_theorem_thm)
+expect euler_theorem_audit.sound to be yes
+expect euler_theorem_audit.kernel_verified to be no
+expect euler_theorem_audit.verification to be "structural"
+set euler_theorem_statement_text to rean.serialize_ast(euler_theorem_thm.statement)
+set euler_theorem_roundtrip to euler_theorem.verify_roundtrip()
+say "  AST roundtrip: " + euler_theorem_roundtrip.reason
+expect euler_theorem_roundtrip.ok to be yes
+expect contains(euler_theorem_roundtrip.reason, "preserved") to be yes
+expect rean.serialize_ast(euler_theorem_roundtrip.ast) to be euler_theorem_statement_text
+expect rean.verify_roundtrip_ast(euler_theorem_thm.statement).ok to be yes
+set euler_theorem_residues to euler_theorem.get_residue_list()
+expect euler_theorem_residues.kind to be "app"
+expect euler_theorem_residues.fn.name to be "reducedResidues"
+expect euler_theorem_residues.arg.name to be "n"
+expect rean.serialize_ast(euler_theorem_residues) to be rean.serialize_ast(rean.make_app(rean.make_const("reducedResidues"), rean.make_var("n")))
+set euler_theorem_lean_src to files_read("lean/euler_theorem.lean")
+expect contains(euler_theorem_lean_src, "theorem euler_theorem") to be yes
+expect contains(euler_theorem_lean_src, "Nat.Coprime a n") to be yes
+expect contains(euler_theorem_lean_src, "Nat.ModEq n (a ^ Nat.totient n) 1") to be yes
+expect contains(euler_theorem_lean_src, "#print axioms euler_theorem") to be yes
+expect contains(euler_theorem_lean_src, "Lean.collectAxioms") to be yes
+expect contains(euler_theorem_lean_src, "unexpected axioms") to be yes
+expect contains(euler_theorem_lean_src, "``EulerTheorem.euler_theorem") to be yes
+expect contains(euler_theorem_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(euler_theorem_lean_src, "sorry") to be no
+expect contains(euler_theorem_lean_src, "admit") to be no
+expect contains(euler_theorem_lean_src, "sorryAx") to be no
+expect contains(euler_theorem_lean_src, "native_decide") to be no
+expect contains(euler_theorem_lean_src, "implemented_by") to be no
+expect contains(euler_theorem_lean_src, "ofReduceBool") to be no
+expect contains(euler_theorem_lean_src, "axiom ") to be no
+expect contains(euler_theorem_lean_src, "constant ") to be no
+expect contains(euler_theorem_lean_src, "opaque ") to be no
+expect contains(euler_theorem_lean_src, "unsafe ") to be no
+expect contains(euler_theorem_lean_src, "extern ") to be no
+expect files_read("modules/EulerTheorem.rb") to be files_read("theorems/euler_theorem.rb")
+expect files_read("src/lib.rb") to be files_read("modules/Rean.rb")
+
+// Exact predicate arity is enforced in both validation and translation.
+set euler_coprime_one to rean.validate_ast({ kind: "predicate", name: "Coprime", args: [{ kind: "var", name: "a" }] })
+expect euler_coprime_one.valid to be no
+expect contains(euler_coprime_one.error, "exactly 2") to be yes
+set euler_coprime_three to rean.validate_ast({ kind: "predicate", name: "Coprime", args: [{ kind: "var", name: "a" }, { kind: "var", name: "n" }, { kind: "var", name: "x" }] })
+expect euler_coprime_three.valid to be no
+set euler_coprime_two to rean.validate_ast({ kind: "predicate", name: "Coprime", args: [{ kind: "var", name: "a" }, { kind: "var", name: "n" }] })
+expect euler_coprime_two.valid to be yes
+set euler_modeq_two to rean.validate_ast({ kind: "predicate", name: "ModEq", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }] })
+expect euler_modeq_two.valid to be no
+expect contains(euler_modeq_two.error, "exactly 3") to be yes
+set euler_modeq_four to rean.validate_ast({ kind: "predicate", name: "ModEq", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }, { kind: "var", name: "n" }, { kind: "var", name: "x" }] })
+expect euler_modeq_four.valid to be no
+set euler_modeq_three to rean.validate_ast({ kind: "predicate", name: "ModEq", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }, { kind: "var", name: "n" }] })
+expect euler_modeq_three.valid to be yes
+set euler_prime_zero to rean.validate_ast({ kind: "predicate", name: "Prime", args: [] })
+expect euler_prime_zero.valid to be no
+set euler_prime_two to rean.validate_ast({ kind: "predicate", name: "Prime", args: [{ kind: "var", name: "p" }, { kind: "var", name: "q" }] })
+expect euler_prime_two.valid to be no
+set euler_prime_one to rean.validate_ast({ kind: "predicate", name: "Prime", args: [{ kind: "var", name: "p" }] })
+expect euler_prime_one.valid to be yes
+set euler_prime_target to rean.validate_ast({ kind: "predicate", name: "Prime", target: "p" })
+expect euler_prime_target.valid to be yes
+set euler_irrational_target to rean.validate_ast({ kind: "predicate", name: "Irrational", target: "Real.sqrt 2" })
+expect euler_irrational_target.valid to be yes
+set euler_irrational_two to rean.validate_ast({ kind: "predicate", name: "Irrational", args: [{ kind: "var", name: "x" }, { kind: "var", name: "y" }] })
+expect euler_irrational_two.valid to be no
+set euler_even_two to rean.validate_ast({ kind: "predicate", name: "Even", args: [{ kind: "var", name: "x" }, { kind: "var", name: "y" }] })
+expect euler_even_two.valid to be no
+set euler_odd_zero to rean.validate_ast({ kind: "predicate", name: "Odd", args: [] })
+expect euler_odd_zero.valid to be no
+set euler_triangle_two to rean.validate_ast({ kind: "predicate", name: "IsRightTriangle", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }] })
+expect euler_triangle_two.valid to be no
+set euler_triangle_three to rean.validate_ast({ kind: "predicate", name: "IsRightTriangle", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }, { kind: "var", name: "c" }] })
+expect euler_triangle_three.valid to be yes
+set euler_triangle_abc to rean.validate_ast({ kind: "predicate", name: "IsRightTriangle", a: "a", b: "b", c: "c" })
+expect euler_triangle_abc.valid to be yes
+set euler_coprime_bad_text to rean.translate({ kind: "predicate", name: "Coprime", args: [{ kind: "var", name: "a" }] })
+expect contains(euler_coprime_bad_text, "<invalid Coprime") to be yes
+expect contains(euler_coprime_bad_text, "are coprime") to be no
+set euler_modeq_bad_text to rean.translate({ kind: "predicate", name: "ModEq", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }] })
+expect contains(euler_modeq_bad_text, "<invalid ModEq") to be yes
+expect contains(euler_modeq_bad_text, "is congruent to") to be no
+set euler_prime_bad_text to rean.translate({ kind: "predicate", name: "Prime", args: [] })
+expect contains(euler_prime_bad_text, "<invalid Prime") to be yes
+expect contains(euler_prime_bad_text, "is a prime number") to be no
+set euler_triangle_bad_text to rean.translate({ kind: "predicate", name: "IsRightTriangle", args: [{ kind: "var", name: "a" }, { kind: "var", name: "b" }] })
+expect contains(euler_triangle_bad_text, "<invalid IsRightTriangle") to be yes
+expect contains(euler_triangle_bad_text, "forms a right triangle") to be no
+set euler_malformed_statement to { kind: "forall", param: "a", type: "Nat", body: { kind: "predicate", name: "Coprime", args: [{ kind: "var", name: "a" }] } }
+set euler_malformed_thm to { kind: "theorem", name: "malformed_coprime", params: [], statement: euler_malformed_statement, proof_steps: [{ kind: "tactic_step", tactic: "intro a", explanation: "Fix a." }] }
+expect rean.audit(euler_malformed_thm).sound to be no
 
 // 11. Sum of First n Odd Numbers Translation, Proof & AST Roundtrip
 say "[11/13] Testing sum of first n odd numbers translation..."
