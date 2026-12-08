@@ -18,6 +18,7 @@ import GcdFibonacci as gcd_fib
 import LegendreFormula as legendre
 import EuclidLemma as euclid_lemma
 import GeometricSeries as geometric
+import SumOfSquaresFormula as sos
 
 say "=== Running Rean Test Suite ==="
 
@@ -290,6 +291,93 @@ expect geometric_lemmas[1].kind to be "tactic_step"
 expect contains(geometric_lemmas[1].tactic, "pow_succ_reusable") to be yes
 expect contains(geometric_lemmas[1].explanation, "pow_succ_reusable") to be yes
 
+// 13d. Sum of the First n Squares Formula Translation, Proof & AST Roundtrip
+say "[13d/16] Testing sum of the first n squares formula..."
+set sos_thm to sos.get_theorem()
+set sos_trans to rean.translate_theorem(sos_thm)
+say "  Translation: " + sos_trans
+say rean.explain_proof(sos_thm)
+set sos_roundtrip to sos.verify_roundtrip()
+say "  AST roundtrip: " + sos_roundtrip.reason
+
+set sos_div_thm to sos.get_division_theorem()
+set sos_div_trans to rean.translate_theorem(sos_div_thm)
+say "  Division translation: " + sos_div_trans
+say rean.explain_proof(sos_div_thm)
+
+set sos_sum to sos.get_sum_sq_definition()
+expect sos_sum.kind to be "sum_range"
+expect sos_sum.binder to be "i"
+expect sos_sum.domain.name to be "range n"
+expect sos_sum.body.kind to be "pow"
+expect sos_sum.body.base.name to be "i + 1"
+expect sos_sum.body.exponent.name to be "2"
+
+set sos_successor to sos.get_successor_polynomial_identity()
+expect sos_successor.kind to be "equals"
+expect sos_successor.left.name to be "n * (n + 1) * (2 * n + 1) + 6 * (n + 1) ^ 2"
+expect sos_successor.right.name to be "(n + 1) * ((n + 1) + 1) * (2 * (n + 1) + 1)"
+
+set sos_nodes to sos.get_normalization_nodes()
+expect is_list(sos_nodes) to be yes
+expect length(sos_nodes) to be 2
+expect sos_nodes[0].kind to be "equals"
+expect sos_nodes[0].right.name to be "2 * n ^ 3 + 9 * n ^ 2 + 13 * n + 6"
+expect sos_nodes[1].right.name to be "2 * n ^ 3 + 9 * n ^ 2 + 13 * n + 6"
+set sos_poly_roundtrip to sos.verify_polynomial_roundtrip()
+expect sos_poly_roundtrip.ok to be yes
+say "  Cubic polynomial roundtrip: " + sos_poly_roundtrip.reason
+
+set sos_lemmas to sos.get_lemmas()
+expect is_list(sos_lemmas) to be yes
+expect length(sos_lemmas) to be 2
+expect contains(sos_lemmas[0].tactic, "sumSq_succ") to be yes
+expect contains(sos_lemmas[1].tactic, "ring_nf") to be yes
+
+// 13d-bis. Sum-of-squares adversarial/negative hardening
+set sos_bad_name to { kind: "theorem", name: "evil\nQ.E.D.", params: sos_thm.params, statement: sos_thm.statement, proof_steps: sos_thm.proof_steps }
+expect rean.audit(sos_bad_name).sound to be no
+set sos_missing_statement to { kind: "theorem", name: "sum_of_squares_formula", params: sos_thm.params, statement: nothing, proof_steps: sos_thm.proof_steps }
+expect rean.audit(sos_missing_statement).sound to be no
+set sos_missing_proof to { kind: "theorem", name: "sum_of_squares_formula", params: sos_thm.params, statement: sos_thm.statement, proof_steps: [] }
+expect rean.audit(sos_missing_proof).sound to be no
+set sos_sorry_thm to { kind: "theorem", name: "sum_of_squares_formula", params: sos_thm.params, statement: sos_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: "sorry", explanation: "pretend" } ] }
+expect rean.audit(sos_sorry_thm).sound to be no
+set sos_admit_thm to { kind: "theorem", name: "sum_of_squares_formula", params: sos_thm.params, statement: sos_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: "admit", explanation: "pretend" } ] }
+expect rean.audit(sos_admit_thm).sound to be no
+
+set sos_unsafe_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "i" } })
+expect sos_unsafe_domain.valid to be no
+expect contains(sos_unsafe_domain.error, "domain") to be yes
+set sos_newline_domain to rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: "n\nINJECTED" }, body: { kind: "var", name: "i" } })
+expect sos_newline_domain.valid to be no
+set sos_long_binder to ""
+set sos_binder_i to 0
+while sos_binder_i < 5000
+    set sos_long_binder to sos_long_binder + "i"
+    set sos_binder_i to sos_binder_i + 1
+end
+set sos_oversized_binder to rean.validate_ast({ kind: "sum_range", binder: sos_long_binder, domain: { kind: "const", name: "range n" }, body: { kind: "var", name: "i" } })
+expect sos_oversized_binder.valid to be no
+expect contains(sos_oversized_binder.error, "maximum length") to be yes
+
+set sos_unsafe_thm to { kind: "theorem", name: "bad_sos", params: [], statement: { kind: "sum_range", binder: "i", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "i" } }, proof_steps: [] }
+set sos_unsafe_text to rean.translate_theorem(sos_unsafe_thm)
+expect contains(sos_unsafe_text, "invalid statement") to be yes
+expect contains(sos_unsafe_text, "../../etc/passwd") to be no
+set sos_injected_thm to { kind: "theorem", name: "evil\nQ.E.D.", params: [], statement: rean.make_var("n"), proof_steps: [] }
+expect contains(rean.translate_theorem(sos_injected_thm), "\n") to be no
+set sos_html_thm to { kind: "theorem", name: "sum_of_squares_formula", params: [], statement: { kind: "var", name: "<img src=x onerror=alert(1)>" }, proof_steps: [] }
+set sos_html_text to rean.translate_theorem(sos_html_thm)
+expect contains(rean.escape_html(sos_html_text), "<img") to be no
+expect contains(rean.escape_html(sos_html_text), "&lt;img") to be yes
+
+expect rean.verify_roundtrip_ast(nothing).ok to be no
+expect rean.verify_roundtrip_ast({ kind: "equals", left: { kind: "var", name: "x" } }).ok to be no
+expect rean.deserialize_ast(nothing).ok to be no
+expect rean.deserialize_ast("[]").ok to be no
+expect rean.deserialize_ast("null").ok to be no
+
 // 14. Soundness Audit
 say "[14/15] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
@@ -307,6 +395,7 @@ set audit_gcd_fib to rean.audit(gcd_fib_thm)
 set audit_legendre to rean.audit(legendre_thm)
 set audit_euclid_lemma to rean.audit(euclid_lemma_thm)
 set audit_geometric to rean.audit(geometric_thm)
+set audit_sos to rean.audit(sos_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -322,6 +411,7 @@ say "  GCD of Fibonacci numbers audit: " + audit_gcd_fib.reason
 say "  Legendre formula audit: " + audit_legendre.reason
 say "  Euclid lemma audit: " + audit_euclid_lemma.reason
 say "  Geometric series audit: " + audit_geometric.reason
+say "  Sum of squares audit: " + audit_sos.reason
 
 // 15. Hard assertions: the gate must fail on any regression
 say "[15/15] Running hard assertions..."
@@ -1140,6 +1230,72 @@ expect contains(rean.translate(geometric_shared_node), "maximum AST node budget 
 
 expect files_read("modules/GeometricSeries.rb") to be files_read("theorems/geometric_series.rb")
 
+set sos_audit to rean.audit(sos_thm)
+expect sos_audit.sound to be yes
+expect sos_audit.kernel_verified to be no
+expect sos_audit.verification to be "structural"
+expect contains(sos_audit.reason, "sum_of_squares_formula") to be yes
+
+set sos_stmt to sos_thm.statement
+expect sos_stmt.kind to be "forall"
+expect sos_stmt.param to be "n"
+expect sos_stmt.type to be "Nat"
+expect sos_stmt.body.kind to be "equals"
+expect sos_stmt.body.left.kind to be "mul"
+expect sos_stmt.body.left.left.name to be "6"
+expect sos_stmt.body.left.right.kind to be "sum_range"
+expect sos_stmt.body.left.right.binder to be "i"
+expect sos_stmt.body.left.right.domain.name to be "range n"
+expect sos_stmt.body.left.right.body.kind to be "pow"
+expect sos_stmt.body.left.right.body.base.name to be "i + 1"
+expect sos_stmt.body.left.right.body.exponent.name to be "2"
+expect sos_stmt.body.right.kind to be "var"
+expect sos_stmt.body.right.name to be "n * (n + 1) * (2 * n + 1)"
+
+set sos_div_stmt to sos_div_thm.statement
+expect sos_div_stmt.kind to be "forall"
+expect sos_div_stmt.body.kind to be "equals"
+expect sos_div_stmt.body.left.kind to be "sum_range"
+expect sos_div_stmt.body.right.name to be "n * (n + 1) * (2 * n + 1) / 6"
+
+set sos_walk to rean.explain_proof(sos_thm)
+expect contains(sos_walk, "induction n with") to be yes
+expect contains(sos_walk, "sumSq_succ") to be yes
+expect contains(sos_walk, "Nat.mul_add") to be yes
+expect contains(sos_walk, "ring_nf") to be yes
+expect contains(sos_walk, "succ_polynomial_identity") to be yes
+expect contains(sos_walk, "grind") to be yes
+expect contains(sos_walk, "Q.E.D.") to be yes
+
+set sos_lean_src to files_read("lean/sum_of_squares_formula.lean")
+expect contains(sos_lean_src, "def sumSq") to be yes
+expect contains(sos_lean_src, "theorem sumSq_succ") to be yes
+expect contains(sos_lean_src, "theorem succ_polynomial_identity") to be yes
+expect contains(sos_lean_src, "theorem six_mul_sumSq") to be yes
+expect contains(sos_lean_src, "theorem sumSq_eq_div") to be yes
+expect contains(sos_lean_src, "theorem sum_of_squares_formula ") to be yes
+expect contains(sos_lean_src, "theorem sum_of_squares_formula_div") to be yes
+expect contains(sos_lean_src, "theorem sum_of_squares_formula_list") to be yes
+expect contains(sos_lean_src, "theorem sum_of_squares_formula_forall") to be yes
+expect contains(sos_lean_src, "#print axioms sum_of_squares_formula") to be yes
+expect contains(sos_lean_src, "#print axioms sum_of_squares_formula_forall") to be yes
+expect contains(sos_lean_src, "Lean.collectAxioms") to be yes
+expect contains(sos_lean_src, "unexpected axioms") to be yes
+expect contains(sos_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(sos_lean_src, "ring_nf") to be yes
+expect contains(sos_lean_src, "sumSq 5 = 55") to be yes
+expect contains(sos_lean_src, "sumSq 10 = 385") to be yes
+expect contains(sos_lean_src, "sumSq 5 ≠ 54") to be yes
+expect contains(sos_lean_src, "sumSq 10 ≠ 384") to be yes
+expect contains(sos_lean_src, "sorry") to be no
+expect contains(sos_lean_src, "admit") to be no
+expect contains(sos_lean_src, "sorryAx") to be no
+expect contains(sos_lean_src, "native_decide") to be no
+expect contains(sos_lean_src, "implemented_by") to be no
+expect contains(sos_lean_src, "ofReduceBool") to be no
+
+expect files_read("modules/SumOfSquaresFormula.rb") to be files_read("theorems/sum_of_squares_formula.rb")
+
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
@@ -1149,5 +1305,7 @@ expect rean.verify_roundtrip_ast(gcd_fib_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(legendre_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(geometric_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(geometric_ratio_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(sos_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(sos_div_thm.statement).ok to be yes
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="
