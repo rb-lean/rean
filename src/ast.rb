@@ -69,6 +69,26 @@ to make_sum_range(binder, domain, body)
     give back { kind: "sum_range", binder: binder, domain: domain, body: body }
 end
 
+to make_divisor_sum(binder, domain, body)
+    give back { kind: "divisor_sum", binder: binder, domain: domain, body: body }
+end
+
+to make_finset_sum(binder, domain, body)
+    give back { kind: "finset_sum", binder: binder, domain: domain, body: body }
+end
+
+to make_padic_val(base, operand)
+    give back { kind: "padic_val", base: base, operand: operand }
+end
+
+to make_floor_div(numerator, denominator)
+    give back { kind: "floor_div", numerator: numerator, denominator: denominator }
+end
+
+to make_factorial_val(base, operand)
+    give back { kind: "factorial_val", base: base, operand: operand }
+end
+
 to make_pow(base, exponent)
     give back { kind: "pow", base: base, exponent: exponent }
 end

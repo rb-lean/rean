@@ -12,7 +12,7 @@ to _sanitize_text(text)
     if not is_text(text) then
         give back ""
     end
-    give back regex_replace(text, "[\\x00-\\x1F\\x7F]", " ")
+    give back regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
 end
 
 to _is_nonempty_text(value)
@@ -26,6 +26,13 @@ to _is_nonempty_text(value)
         give back no
     end
     give back yes
+end
+
+to _text_size(value)
+    if not is_text(value) then
+        give back 0
+    end
+    give back length(value)
 end
 
 to _is_valid_identifier(name)
@@ -60,6 +67,12 @@ to is_valid_kind(kind)
     if kind is "sum_range" or kind is "pow" then
         give back yes
     end
+    if kind is "finset_sum" or kind is "padic_val" or kind is "floor_div" then
+        give back yes
+    end
+    if kind is "factorial_val" then
+        give back yes
+    end
     give back no
 end
 
@@ -74,6 +87,7 @@ to validate_ast(node)
     set stack to [ { node: node, depth: 0 } ]
     set i to 0
     set node_count to 0
+    set text_total to 0
     while i < length(stack)
         set item to stack[i]
         set current to item.node
@@ -96,9 +110,17 @@ to validate_ast(node)
             give back { valid: no, error: "Unrecognized AST node kind: " + to_text(k) }
         end
 
+        set text_total to text_total + _text_size(current.name) + _text_size(current.param) + _text_size(current.type) + _text_size(current.binder) + _text_size(current.target) + _text_size(current.a) + _text_size(current.b) + _text_size(current.c)
+        if text_total > 1048576 then
+            give back { valid: no, error: "AST exceeds the maximum text budget of 1 MiB" }
+        end
+
         if k is "var" or k is "const" or k is "sort" then
             if not _is_nonempty_text(current.name) then
                 give back { valid: no, error: "Malformed " + k + " node: missing name" }
+            end
+            if length(current.name) > 4096 then
+                give back { valid: no, error: "Malformed " + k + " node: name exceeds the maximum length" }
             end
         end
 
@@ -108,6 +130,9 @@ to validate_ast(node)
             end
             if not _is_nonempty_text(current.type) then
                 give back { valid: no, error: "Malformed " + k + " node: missing type" }
+            end
+            if length(current.param) > 4096 or length(current.type) > 4096 then
+                give back { valid: no, error: "Malformed " + k + " node: parameter or type exceeds the maximum length" }
             end
             if current.body is nothing then
                 give back { valid: no, error: "Malformed " + k + " node: missing body" }
@@ -165,6 +190,9 @@ to validate_ast(node)
             if not _is_nonempty_text(current.binder) then
                 give back { valid: no, error: "Malformed divisor_sum node: missing binder" }
             end
+            if length(current.binder) > 4096 then
+                give back { valid: no, error: "Malformed divisor_sum node: binder exceeds the maximum length" }
+            end
             if current.domain is nothing or current.body is nothing then
                 give back { valid: no, error: "Malformed divisor_sum node: missing domain or body" }
             end
@@ -176,11 +204,52 @@ to validate_ast(node)
             if not _is_nonempty_text(current.binder) then
                 give back { valid: no, error: "Malformed sum_range node: missing binder" }
             end
+            if length(current.binder) > 4096 then
+                give back { valid: no, error: "Malformed sum_range node: binder exceeds the maximum length" }
+            end
             if current.domain is nothing or current.body is nothing then
                 give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
             end
             set stack to push(stack, { node: current.domain, depth: depth + 1 })
             set stack to push(stack, { node: current.body, depth: depth + 1 })
+        end
+
+        if k is "finset_sum" then
+            if not _is_nonempty_text(current.binder) then
+                give back { valid: no, error: "Malformed finset_sum node: missing binder" }
+            end
+            if length(current.binder) > 4096 then
+                give back { valid: no, error: "Malformed finset_sum node: binder exceeds the maximum length" }
+            end
+            if current.domain is nothing or current.body is nothing then
+                give back { valid: no, error: "Malformed finset_sum node: missing domain or body" }
+            end
+            set stack to push(stack, { node: current.domain, depth: depth + 1 })
+            set stack to push(stack, { node: current.body, depth: depth + 1 })
+        end
+
+        if k is "padic_val" then
+            if current.base is nothing or current.operand is nothing then
+                give back { valid: no, error: "Malformed padic_val node: missing base or operand" }
+            end
+            set stack to push(stack, { node: current.base, depth: depth + 1 })
+            set stack to push(stack, { node: current.operand, depth: depth + 1 })
+        end
+
+        if k is "factorial_val" then
+            if current.base is nothing or current.operand is nothing then
+                give back { valid: no, error: "Malformed factorial_val node: missing base or operand" }
+            end
+            set stack to push(stack, { node: current.base, depth: depth + 1 })
+            set stack to push(stack, { node: current.operand, depth: depth + 1 })
+        end
+
+        if k is "floor_div" then
+            if current.numerator is nothing or current.denominator is nothing then
+                give back { valid: no, error: "Malformed floor_div node: missing numerator or denominator" }
+            end
+            set stack to push(stack, { node: current.numerator, depth: depth + 1 })
+            set stack to push(stack, { node: current.denominator, depth: depth + 1 })
         end
 
         if k is "pow" then
@@ -195,10 +264,16 @@ to validate_ast(node)
             if not _is_nonempty_text(current.name) then
                 give back { valid: no, error: "Malformed predicate node: missing name" }
             end
+            if length(current.name) > 4096 then
+                give back { valid: no, error: "Malformed predicate node: name exceeds the maximum length" }
+            end
             set has_payload to no
             if current.target is not nothing then
                 if not is_text(current.target) then
                     give back { valid: no, error: "Malformed predicate node: target must be text" }
+                end
+                if length(current.target) > 4096 then
+                    give back { valid: no, error: "Malformed predicate node: target exceeds the maximum length" }
                 end
                 set has_payload to yes
             end
@@ -218,6 +293,17 @@ to validate_ast(node)
                         if not is_text(arg) then
                             give back { valid: no, error: "Malformed predicate node: argument must be text or an AST node" }
                         end
+                        if length(arg) > 4096 then
+                            give back { valid: no, error: "Malformed predicate node: argument exceeds the maximum length" }
+                        end
+                        set node_count to node_count + 1
+                        if node_count > 10000 then
+                            give back { valid: no, error: "AST exceeds the maximum node count" }
+                        end
+                        set text_total to text_total + length(arg)
+                        if text_total > 1048576 then
+                            give back { valid: no, error: "AST exceeds the maximum text budget of 1 MiB" }
+                        end
                     end
                     set j to j + 1
                 end
@@ -226,6 +312,9 @@ to validate_ast(node)
             if current.a is not nothing then
                 if not is_text(current.a) or not is_text(current.b) or not is_text(current.c) then
                     give back { valid: no, error: "Malformed predicate node: a, b, and c must all be text" }
+                end
+                if length(current.a) > 4096 or length(current.b) > 4096 or length(current.c) > 4096 then
+                    give back { valid: no, error: "Malformed predicate node: a, b, or c exceeds the maximum length" }
                 end
                 set has_payload to yes
             end
@@ -243,6 +332,10 @@ end
 to audit_theorem(thm)
     if thm is nothing then
         give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem object is empty" }
+    end
+
+    if not is_record(thm) then
+        give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem object is not a record" }
     end
 
     if not _is_nonempty_text(thm.name) then
@@ -266,7 +359,12 @@ to audit_theorem(thm)
         give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body is empty (unproved conjecture)" }
     end
 
+    if length(thm.proof_steps) > 2048 then
+        give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum step count" }
+    end
+
     set i to 0
+    set step_text_total to 0
     while i < length(thm.proof_steps)
         set step to thm.proof_steps[i]
         if step is nothing or not is_record(step) then
@@ -280,6 +378,10 @@ to audit_theorem(thm)
         end
         if length(step.tactic) > 100000 or length(step.explanation) > 100000 then
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof step " + to_text(i + 1) + " exceeds the maximum size" }
+        end
+        set step_text_total to step_text_total + length(step.tactic) + length(step.explanation)
+        if step_text_total > 1048576 then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum text budget of 1 MiB" }
         end
         set safe_tactic to _sanitize_text(step.tactic)
         if contains(safe_tactic, "sorry") or contains(safe_tactic, "admit") then
@@ -313,7 +415,24 @@ to deserialize_ast(text)
     set out to { kind: "error", ok: no, error: "Invalid JSON input" }
     try
         set parsed to json.parse(text)
-        set out to parsed
+        if parsed is nothing then
+            set out to { kind: "error", ok: no, error: "JSON input is not an AST node: found null" }
+        else
+            if not is_record(parsed) then
+                set out to { kind: "error", ok: no, error: "JSON input is not an AST node: expected a record" }
+            else
+                if not _is_nonempty_text(parsed.kind) then
+                    set out to { kind: "error", ok: no, error: "JSON input is not an AST node: missing kind" }
+                else
+                    set ast_check to validate_ast(parsed)
+                    if not ast_check.valid then
+                        set out to { kind: "error", ok: no, error: "JSON input is not a valid AST: " + ast_check.error }
+                    else
+                        set out to parsed
+                    end
+                end
+            end
+        end
     catch err
         set out to { kind: "error", ok: no, error: "Invalid JSON input: " + _sanitize_text(to_text(err)) }
     end

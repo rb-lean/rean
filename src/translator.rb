@@ -8,7 +8,7 @@ to _sanitize_text(text)
     if not is_text(text) then
         give back ""
     end
-    give back regex_replace(text, "[\\x00-\\x1F\\x7F]", " ")
+    give back regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
 end
 
 to _arg_text(arg, depth)
@@ -23,6 +23,13 @@ end
 
 to type_to_english(type_name)
     if type_name is nothing then
+        give back "unknown type"
+    end
+    if not is_text(type_name) then
+        give back "unknown type"
+    end
+    set res to _sanitize_text(type_name)
+    if length(res) is 0 or length(res) > 256 then
         give back "unknown type"
     end
     if type_name is "Nat" then
@@ -58,7 +65,7 @@ to type_to_english(type_name)
     if type_name is "Function (Fin n) Real" then
         give back "real-valued sequence of length n"
     end
-    give back type_name
+    give back res
 end
 
 to translate_expr(node)
@@ -69,7 +76,7 @@ to translate_expr_depth(node, depth)
     if node is nothing then
         give back ""
     end
-    if depth > 200 then
+    if depth > 256 then
         give back "<maximum AST depth exceeded>"
     end
     if not is_record(node) then
@@ -100,8 +107,10 @@ to translate_expr_depth(node, depth)
         if node.body is nothing then
             give back "for every " + subject + ", <missing body>"
         end
-        if node.body.kind is "forall" then
-            give back "for every " + subject + ", " + body_desc
+        if is_record(node.body) then
+            if node.body.kind is "forall" then
+                give back "for every " + subject + ", " + body_desc
+            end
         end
         give back "for every " + subject + ", " + body_desc + " holds"
     end
@@ -161,7 +170,8 @@ to translate_expr_depth(node, depth)
 
     if k is "app" then
         if node.fn is not nothing then
-            if node.fn.kind is "const" then
+            if is_record(node.fn) then
+              if node.fn.kind is "const" then
                 if node.fn.name is "Nat.totient" then
                     give back "the Euler totient of " + translate_expr_depth(node.arg, depth + 1)
                 end
@@ -171,6 +181,13 @@ to translate_expr_depth(node, depth)
                 if node.fn.name is "Nat.divisorSum" then
                     give back "the divisor sum of " + translate_expr_depth(node.arg, depth + 1)
                 end
+                if node.fn.name is "Nat.factorial" or node.fn.name is "factorial" then
+                    give back "the factorial of " + translate_expr_depth(node.arg, depth + 1)
+                end
+                if node.fn.name is "Finset.range" then
+                    give back "range " + translate_expr_depth(node.arg, depth + 1)
+                end
+              end
             end
         end
         set fn_s to translate_expr_depth(node.fn, depth + 1)
@@ -182,6 +199,11 @@ to translate_expr_depth(node, depth)
         set pname to node.name
         set ptarget to node.target
         set pargs to node.args
+        if pargs is not nothing then
+            if not is_list(pargs) then
+                set pargs to nothing
+            end
+        end
         set first_arg to ""
         if pargs is nothing then
             set first_arg to _arg_text(ptarget, depth)
@@ -255,6 +277,30 @@ to translate_expr_depth(node, depth)
         give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
     end
 
+    if k is "finset_sum" then
+        set dom to translate_expr_depth(node.domain, depth + 1)
+        set body to translate_expr_depth(node.body, depth + 1)
+        give back "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+    end
+
+    if k is "padic_val" then
+        set val_base to translate_expr_depth(node.base, depth + 1)
+        set val_operand to translate_expr_depth(node.operand, depth + 1)
+        give back "the p-adic valuation at " + val_base + " of " + val_operand
+    end
+
+    if k is "factorial_val" then
+        set fval_base to translate_expr_depth(node.base, depth + 1)
+        set fval_operand to translate_expr_depth(node.operand, depth + 1)
+        give back "the p-adic valuation at " + fval_base + " of the factorial of " + fval_operand
+    end
+
+    if k is "floor_div" then
+        set num to translate_expr_depth(node.numerator, depth + 1)
+        set den to translate_expr_depth(node.denominator, depth + 1)
+        give back "the floor of " + num + " divided by " + den
+    end
+
     if k is "pow" then
         set pow_base to translate_expr_depth(node.base, depth + 1)
         set pow_exp to translate_expr_depth(node.exponent, depth + 1)
@@ -280,6 +326,9 @@ to translate_theorem(thm)
     if thm is nothing then
         give back "Theorem: unavailable"
     end
+    if not is_record(thm) then
+        give back "Theorem: unavailable"
+    end
     set header to "Theorem '" + _sanitize_text(thm.name) + "': "
     set stmt to translate_expr_depth(thm.statement, 0)
     give back header + stmt
@@ -289,23 +338,46 @@ to explain_proof(thm)
     if thm is nothing then
         give back "Proof Walkthrough: unavailable"
     end
+    if not is_record(thm) then
+        give back "Proof Walkthrough: unavailable"
+    end
     set text to "Proof Walkthrough for Theorem '" + _sanitize_text(thm.name) + "':\n"
     set idx to 1
     set steps to thm.proof_steps
     if steps is nothing or not is_list(steps) then
         set steps to []
     end
-    for each step in steps
-        set tactic to ""
-        set explanation to ""
-        if step is not nothing then
-            if is_record(step) then
-                set tactic to _sanitize_text(step.tactic)
-                set explanation to _sanitize_text(step.explanation)
+    set step_index to 0
+    set step_limit to 2048
+    set truncated to no
+    set step_text_total to 0
+    while step_index < length(steps)
+        if step_index >= step_limit then
+            set truncated to yes
+            set step_index to length(steps)
+        else
+            set step to steps[step_index]
+            set tactic to ""
+            set explanation to ""
+            if step is not nothing then
+                if is_record(step) then
+                    set tactic to _sanitize_text(step.tactic)
+                    set explanation to _sanitize_text(step.explanation)
+                end
             end
+            set step_text_total to step_text_total + length(tactic) + length(explanation)
+            if step_text_total <= 1048576 then
+                set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
+                set idx to idx + 1
+            else
+                set truncated to yes
+                set step_index to length(steps)
+            end
+            set step_index to step_index + 1
         end
-        set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
-        set idx to idx + 1
+    end
+    if truncated then
+        set text to text + "  ... proof walkthrough truncated at the structural size limit ...\n"
     end
     if idx > 1 then
         set text to text + "  Q.E.D. Proof walkthrough complete (kernel verification is performed by the external Lean gate)."

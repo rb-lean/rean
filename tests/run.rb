@@ -13,6 +13,7 @@ import LagrangeTheorem as lagrange
 import EulerTotient as euler
 import SumOddNumbers as odd
 import FibonacciSum as fib
+import LegendreFormula as legendre
 
 say "=== Running Rean Test Suite ==="
 
@@ -104,7 +105,7 @@ set odd_roundtrip to odd.verify_roundtrip()
 say "  AST roundtrip: " + odd_roundtrip.reason
 
 // 12. Sum of First n Fibonacci Numbers Translation, Proof & AST Roundtrip
-say "[12/14] Testing sum of first n Fibonacci numbers translation..."
+say "[12/15] Testing sum of first n Fibonacci numbers translation..."
 set fib_thm to fib.get_theorem()
 set fib_trans to rean.translate_theorem(fib_thm)
 say "  Translation: " + fib_trans
@@ -112,8 +113,17 @@ say rean.explain_proof(fib_thm)
 set fib_roundtrip to fib.verify_roundtrip()
 say "  AST roundtrip: " + fib_roundtrip.reason
 
-// 13. Soundness Audit
-say "[13/14] Auditing mathematical soundness..."
+// 13. Legendre's Formula Translation, Proof & AST Roundtrip
+say "[13/15] Testing Legendre's formula for the prime valuation of factorials..."
+set legendre_thm to legendre.get_theorem()
+set legendre_trans to rean.translate_theorem(legendre_thm)
+say "  Translation: " + legendre_trans
+say rean.explain_proof(legendre_thm)
+set legendre_roundtrip to legendre.verify_roundtrip()
+say "  AST roundtrip: " + legendre_roundtrip.reason
+
+// 14. Soundness Audit
+say "[14/15] Auditing mathematical soundness..."
 set audit_e to rean.audit(e_thm)
 set audit_p to rean.audit(p_thm)
 set audit_s to rean.audit(s_thm)
@@ -125,6 +135,7 @@ set audit_l to rean.audit(l_thm)
 set audit_euler to rean.audit(euler_thm)
 set audit_odd to rean.audit(odd_thm)
 set audit_fib to rean.audit(fib_thm)
+set audit_legendre to rean.audit(legendre_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
 say "  sqrt(2) audit: " + audit_s.reason
@@ -136,9 +147,10 @@ say "  Lagrange audit: " + audit_l.reason
 say "  Euler totient audit: " + audit_euler.reason
 say "  Sum odd numbers audit: " + audit_odd.reason
 say "  Fibonacci sum audit: " + audit_fib.reason
+say "  Legendre formula audit: " + audit_legendre.reason
 
-// 14. Hard assertions: the gate must fail on any regression
-say "[14/14] Running hard assertions..."
+// 15. Hard assertions: the gate must fail on any regression
+say "[15/15] Running hard assertions..."
 
 set euler_audit to rean.audit(euler_thm)
 expect euler_audit.sound to be yes
@@ -263,6 +275,251 @@ expect contains(fib_lean_src, "fibSum 5 ≠ 6") to be yes
 expect contains(fib_lean_src, "sorry") to be no
 expect contains(fib_lean_src, "admit") to be no
 
+set legendre_audit to rean.audit(legendre_thm)
+expect legendre_audit.sound to be yes
+expect legendre_audit.kernel_verified to be no
+expect legendre_audit.verification to be "structural"
+expect contains(legendre_audit.reason, "legendre_formula") to be yes
+
+set legendre_stmt to legendre_thm.statement
+expect legendre_stmt.kind to be "forall"
+expect legendre_stmt.param to be "p"
+expect legendre_stmt.type to be "Nat"
+expect legendre_stmt.body.kind to be "forall"
+expect legendre_stmt.body.param to be "n"
+expect legendre_stmt.body.type to be "Nat"
+expect legendre_stmt.body.body.kind to be "implies"
+expect legendre_stmt.body.body.premise.kind to be "predicate"
+expect legendre_stmt.body.body.premise.name to be "Prime"
+expect legendre_stmt.body.body.premise.args[0].name to be "p"
+expect legendre_stmt.body.body.conclusion.kind to be "equals"
+expect legendre_stmt.body.body.conclusion.left.kind to be "factorial_val"
+expect legendre_stmt.body.body.conclusion.left.base.name to be "p"
+expect legendre_stmt.body.body.conclusion.left.operand.kind to be "var"
+expect legendre_stmt.body.body.conclusion.left.operand.name to be "n"
+expect legendre_stmt.body.body.conclusion.right.kind to be "finset_sum"
+expect legendre_stmt.body.body.conclusion.right.binder to be "k"
+expect legendre_stmt.body.body.conclusion.right.domain.name to be "range n"
+expect legendre_stmt.body.body.conclusion.right.body.kind to be "floor_div"
+expect legendre_stmt.body.body.conclusion.right.body.numerator.name to be "n"
+expect legendre_stmt.body.body.conclusion.right.body.denominator.kind to be "pow"
+expect legendre_stmt.body.body.conclusion.right.body.denominator.base.name to be "p"
+expect legendre_stmt.body.body.conclusion.right.body.denominator.exponent.name to be "k + 1"
+
+expect contains(legendre_trans, "legendre_formula") to be yes
+expect contains(legendre_trans, "for every natural number p") to be yes
+expect contains(legendre_trans, "for every natural number n") to be yes
+expect contains(legendre_trans, "p is a prime number") to be yes
+expect contains(legendre_trans, "p-adic valuation") to be yes
+expect contains(legendre_trans, "factorial of n") to be yes
+expect contains(legendre_trans, "sum over k in range n") to be yes
+expect contains(legendre_trans, "floor of n divided by") to be yes
+expect contains(legendre_trans, "raised to the power k + 1") to be yes
+
+set legendre_walk to rean.explain_proof(legendre_thm)
+expect contains(legendre_walk, "induction n with") to be yes
+expect contains(legendre_walk, "List.range_succ") to be yes
+expect contains(legendre_walk, "Nat.lt_pow_self") to be yes
+expect contains(legendre_walk, "Nat.succ_div") to be yes
+expect contains(legendre_walk, "sum_map_add") to be yes
+expect contains(legendre_walk, "legendreSum_succ") to be yes
+expect contains(legendre_walk, "omega") to be yes
+expect contains(legendre_walk, "Q.E.D.") to be yes
+
+set legendre_lean_src to files_read("lean/legendre_formula.lean")
+expect contains(legendre_lean_src, "def Prime") to be yes
+expect contains(legendre_lean_src, "def factorial : Nat") to be yes
+expect contains(legendre_lean_src, "def padicVal") to be yes
+expect contains(legendre_lean_src, "def factorialVal") to be yes
+expect contains(legendre_lean_src, "def legendreSum") to be yes
+expect contains(legendre_lean_src, "theorem sum_map_add") to be yes
+expect contains(legendre_lean_src, "theorem legendreSum_succ") to be yes
+expect contains(legendre_lean_src, "theorem legendre_formula") to be yes
+expect contains(legendre_lean_src, "theorem legendre_formula_prime") to be yes
+expect contains(legendre_lean_src, "theorem factorialVal_succ") to be yes
+expect contains(legendre_lean_src, "theorem factorialVal_zero") to be yes
+expect contains(legendre_lean_src, "theorem legendreSum_zero") to be yes
+expect contains(legendre_lean_src, "#print axioms legendre_formula") to be yes
+expect contains(legendre_lean_src, "factorialVal p n = legendreSum p n") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 0 = 0") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 0 = 0") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 1 = 0") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 1 = 0") to be yes
+expect contains(legendre_lean_src, "padicVal 2 12 = 2") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 6 = 4") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 6 = 4") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 10 = 8") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 10 = 8") to be yes
+expect contains(legendre_lean_src, "factorialVal 3 10 = 4") to be yes
+expect contains(legendre_lean_src, "legendreSum 3 10 = 4") to be yes
+expect contains(legendre_lean_src, "factorialVal 5 20 = 4") to be yes
+expect contains(legendre_lean_src, "legendreSum 5 20 = 4") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 10 ≠ 7") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 10 ≠ 9") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 6 ≠ 3") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 6 ≠ 5") to be yes
+expect contains(legendre_lean_src, "Lean.collectAxioms") to be yes
+expect contains(legendre_lean_src, "unexpected axioms") to be yes
+expect contains(legendre_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(legendre_lean_src, "factorial 0 = 1") to be yes
+expect contains(legendre_lean_src, "padicVal 2 2 = 1") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 2 = 1") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 2 = 1") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 4 = 3") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 4 = 3") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 8 = 7") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 8 = 7") to be yes
+expect contains(legendre_lean_src, "factorialVal 2 10 ≠ 6") to be yes
+expect contains(legendre_lean_src, "legendreSum 2 10 ≠ 6") to be yes
+expect contains(legendre_lean_src, "padicVal p (Nat.factorial n)") to be no
+expect contains(legendre_lean_src, "sorry") to be no
+expect contains(legendre_lean_src, "admit") to be no
+expect contains(legendre_lean_src, "sorryAx") to be no
+expect contains(legendre_lean_src, "axiom ") to be no
+expect contains(legendre_lean_src, "constant ") to be no
+
+// Edge-case hardening: faithful factorial_val validation, translation and
+// injection resistance.
+set legendre_valuation to legendre_stmt.body.body.conclusion.left
+expect rean.validate_ast(legendre_valuation).valid to be yes
+set missing_fval_base to rean.validate_ast({ kind: "factorial_val", operand: { kind: "var", name: "n" } })
+expect missing_fval_base.valid to be no
+expect contains(missing_fval_base.error, "factorial_val") to be yes
+set missing_fval_operand to rean.validate_ast({ kind: "factorial_val", base: { kind: "var", name: "p" } })
+expect missing_fval_operand.valid to be no
+expect contains(missing_fval_operand.error, "factorial_val") to be yes
+set missing_padic_operand to rean.validate_ast({ kind: "padic_val", base: { kind: "var", name: "p" } })
+expect missing_padic_operand.valid to be no
+expect contains(missing_padic_operand.error, "padic_val") to be yes
+set missing_sum_body to rean.validate_ast({ kind: "finset_sum", binder: "k", domain: { kind: "const", name: "range n" } })
+expect missing_sum_body.valid to be no
+expect contains(missing_sum_body.error, "finset_sum") to be yes
+set missing_floor_den to rean.validate_ast({ kind: "floor_div", numerator: { kind: "var", name: "n" } })
+expect missing_floor_den.valid to be no
+expect contains(missing_floor_den.error, "floor_div") to be yes
+
+set legendre_before_json to rean.serialize_ast(legendre_stmt)
+set legendre_restored to rean.deserialize_ast(legendre_before_json)
+expect rean.serialize_ast(legendre_restored) to be legendre_before_json
+expect legendre_restored.kind to be "forall"
+expect legendre_restored.body.body.conclusion.left.kind to be "factorial_val"
+expect legendre_restored.body.body.conclusion.right.kind to be "finset_sum"
+
+set injected_type to rean.type_to_english("Nat\nINJECTED")
+expect injected_type to be "Nat INJECTED"
+expect contains(injected_type, "\n") to be no
+set tabbed_type to rean.type_to_english("\tNat")
+expect contains(tabbed_type, "\t") to be no
+set escaped_type to rean.type_to_english("Nat\u001b[31mRED")
+expect contains(escaped_type, "\u001b") to be no
+set line_sep_type to rean.type_to_english("Nat\u2028INJECTED")
+expect contains(line_sep_type, "\u2028") to be no
+set para_sep_type to rean.type_to_english("Nat\u2029INJECTED")
+expect contains(para_sep_type, "\u2029") to be no
+set zero_width_type to rean.type_to_english("Nat\u200bINJECTED")
+expect contains(zero_width_type, "\u200b") to be no
+set bidi_type to rean.type_to_english("Nat\u202eINJECTED")
+expect contains(bidi_type, "\u202e") to be no
+set c1_type to rean.type_to_english("Nat\u009fINJECTED")
+expect contains(c1_type, "\u009f") to be no
+set nbsp_type to rean.type_to_english("Nat\u00a0INJECTED")
+expect contains(nbsp_type, "\u00a0") to be no
+set bom_type to rean.type_to_english("Nat\ufeffINJECTED")
+expect contains(bom_type, "\ufeff") to be no
+set evil_name to "x\u2028FAKE LOG LINE"
+set evil_var_text to rean.translate({ kind: "var", name: evil_name })
+expect contains(evil_var_text, "\u2028") to be no
+set evil_theorem_text to rean.translate_theorem({ kind: "theorem", name: evil_name, statement: rean.make_var("n"), proof_steps: [] })
+expect contains(evil_theorem_text, "\u2028") to be no
+
+set json_number to rean.deserialize_ast("42")
+expect json_number.ok to be no
+expect json_number.kind to be "error"
+set json_list to rean.deserialize_ast("[]")
+expect json_list.ok to be no
+expect json_list.kind to be "error"
+set json_null to rean.deserialize_ast("null")
+expect json_null.ok to be no
+expect json_null.kind to be "error"
+set json_object to rean.deserialize_ast("{\"foo\":1}")
+expect json_object.ok to be no
+expect json_object.kind to be "error"
+set json_bad_kind to rean.deserialize_ast("{\"kind\":\"bogus\"}")
+expect json_bad_kind.ok to be no
+
+set long_text to ""
+set long_i to 0
+while long_i < 5000
+    set long_text to long_text + "a"
+    set long_i to long_i + 1
+end
+set long_name to rean.validate_ast({ kind: "var", name: long_text })
+expect long_name.valid to be no
+expect contains(long_name.error, "maximum length") to be yes
+set long_arg to rean.validate_ast({ kind: "predicate", name: "P", args: [long_text] })
+expect long_arg.valid to be no
+expect contains(long_arg.error, "maximum length") to be yes
+
+set many_args to []
+set arg_i to 0
+while arg_i < 10001
+    set many_args to push(many_args, "x")
+    set arg_i to arg_i + 1
+end
+set too_many_args to rean.validate_ast({ kind: "predicate", name: "P", args: many_args })
+expect too_many_args.valid to be no
+expect contains(too_many_args.error, "maximum node count") to be yes
+
+// Malformed statement translation must remain total and never throw.
+set bad_args_text to rean.translate({ kind: "predicate", name: "P", args: 42 })
+expect is_text(bad_args_text) to be yes
+set bad_args_record_text to rean.translate({ kind: "predicate", name: "P", args: { kind: "var", name: "x" } })
+expect is_text(bad_args_record_text) to be yes
+set bad_body_text to rean.translate({ kind: "forall", param: "n", type: "Nat", body: 42 })
+expect is_text(bad_body_text) to be yes
+expect contains(bad_body_text, "unknown mathematical expression") to be yes
+set bad_app_text to rean.translate({ kind: "app", fn: 42, arg: { kind: "var", name: "x" } })
+expect is_text(bad_app_text) to be yes
+set missing_exp_text to rean.translate({ kind: "pow", base: { kind: "var", name: "x" }, exponent: { kind: "var" } })
+expect is_text(missing_exp_text) to be yes
+expect rean.translate_theorem(42) to be "Theorem: unavailable"
+expect rean.explain_proof(42) to be "Proof Walkthrough: unavailable"
+expect rean.audit(42).sound to be no
+
+// Translation and validation depth budgets stay aligned.
+set deep_node to { kind: "var", name: "x" }
+set deep_i to 0
+while deep_i < 210
+    set deep_node to { kind: "not", operand: deep_node }
+    set deep_i to deep_i + 1
+end
+expect rean.validate_ast(deep_node).valid to be yes
+expect contains(rean.translate(deep_node), "maximum AST depth exceeded") to be no
+set too_deep_node to deep_node
+set deep_j to 0
+while deep_j < 60
+    set too_deep_node to { kind: "not", operand: too_deep_node }
+    set deep_j to deep_j + 1
+end
+set too_deep_check to rean.validate_ast(too_deep_node)
+expect too_deep_check.valid to be no
+expect contains(too_deep_check.error, "maximum depth") to be yes
+
+// Proof-step budgets are bounded in both the auditor and the walkthrough.
+set huge_steps to []
+set huge_i to 0
+while huge_i < 2049
+    set huge_steps to push(huge_steps, { kind: "tactic_step", tactic: "rfl", explanation: "reflexivity" })
+    set huge_i to huge_i + 1
+end
+set huge_thm to { kind: "theorem", name: "huge_legendre", statement: { kind: "var", name: "x" }, proof_steps: huge_steps }
+set huge_audit to rean.audit(huge_thm)
+expect huge_audit.sound to be no
+expect contains(huge_audit.reason, "maximum step count") to be yes
+set huge_walk to rean.explain_proof(huge_thm)
+expect contains(huge_walk, "truncated") to be yes
+expect length(huge_walk) < 1048576 to be yes
+
 set nil_report to rean.audit(nothing)
 expect nil_report.sound to be no
 expect nil_report.kernel_verified to be no
@@ -272,7 +529,8 @@ expect bad_json.kind to be "error"
 expect bad_json.ok to be no
 set empty_json to rean.deserialize_ast("")
 expect empty_json.kind to be "error"
-set unicode_json to rean.deserialize_ast("{\"name\":\"héllo\"}")
+set unicode_json to rean.deserialize_ast("{\"kind\":\"var\",\"name\":\"héllo\"}")
+expect unicode_json.kind to be "var"
 expect unicode_json.name to be "héllo"
 
 set bad_var to rean.validate_ast({ kind: "var" })
@@ -303,6 +561,7 @@ expect audit_l.sound to be yes
 expect audit_euler.sound to be yes
 expect audit_odd.sound to be yes
 expect audit_fib.sound to be yes
+expect audit_legendre.sound to be yes
 
 expect h_roundtrip.ok to be yes
 expect b_roundtrip.ok to be yes
@@ -312,10 +571,12 @@ expect l_roundtrip.ok to be yes
 expect euler_roundtrip.ok to be yes
 expect odd_roundtrip.ok to be yes
 expect fib_roundtrip.ok to be yes
+expect legendre_roundtrip.ok to be yes
 expect rean.verify_roundtrip_ast(e_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(p_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(s_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(odd_thm.statement).ok to be yes
 expect rean.verify_roundtrip_ast(fib_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(legendre_thm.statement).ok to be yes
 
 say "=== All Rean Tests Passed Cleanly (Mathematical Soundness Verified) ==="

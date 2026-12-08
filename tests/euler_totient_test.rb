@@ -186,7 +186,8 @@ test "euler totient JSON deserialization is total on empty, malformed, and unico
     set empty to rean.deserialize_ast("")
     expect empty.kind to be "error"
 
-    set unicode to rean.deserialize_ast("{\"name\":\"héllo\",\"value\":1}")
+    set unicode to rean.deserialize_ast("{\"kind\":\"var\",\"name\":\"héllo\",\"value\":1}")
+    expect unicode.kind to be "var"
     expect unicode.name to be "héllo"
     expect unicode.value to be 1
 end

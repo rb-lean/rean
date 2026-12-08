@@ -83,6 +83,22 @@ module Rean
         give back { kind: "sum_range", binder: binder, domain: domain, body: body }
     end
 
+    to make_finset_sum(binder, domain, body)
+        give back { kind: "finset_sum", binder: binder, domain: domain, body: body }
+    end
+
+    to make_padic_val(base, operand)
+        give back { kind: "padic_val", base: base, operand: operand }
+    end
+
+    to make_floor_div(numerator, denominator)
+        give back { kind: "floor_div", numerator: numerator, denominator: denominator }
+    end
+
+    to make_factorial_val(base, operand)
+        give back { kind: "factorial_val", base: base, operand: operand }
+    end
+
     to make_pow(base, exponent)
         give back { kind: "pow", base: base, exponent: exponent }
     end
@@ -103,7 +119,14 @@ module Rean
         if not is_text(text) then
             give back ""
         end
-        give back regex_replace(text, "[\\x00-\\x1F\\x7F]", " ")
+        give back regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", " ")
+    end
+
+    to _text_size(value)
+        if not is_text(value) then
+            give back 0
+        end
+        give back length(value)
     end
 
     to _is_nonempty_text(value)
@@ -144,7 +167,10 @@ module Rean
         if type_name is nothing then
             give back "unknown type"
         end
-        set res to type_name
+        if not is_text(type_name) then
+            give back "unknown type"
+        end
+        set res to _sanitize_text(type_name)
         if type_name is "Nat" then
             set res to "natural number"
         end
@@ -178,6 +204,12 @@ module Rean
         if type_name is "Function (Fin n) Real" then
             set res to "real-valued sequence of length n"
         end
+        if length(res) is 0 then
+            give back "unknown type"
+        end
+        if length(res) > 256 then
+            give back "unknown type"
+        end
         give back res
     end
 
@@ -189,7 +221,7 @@ module Rean
         if node is nothing then
             give back ""
         end
-        if depth > 200 then
+        if depth > 256 then
             give back "<maximum AST depth exceeded>"
         end
         if not is_record(node) then
@@ -221,8 +253,12 @@ module Rean
             if node.body is nothing then
                 set res to "for every " + subject + ", <missing body>"
             else
-                if node.body.kind is "forall" then
-                    set res to "for every " + subject + ", " + forall_body
+                if is_record(node.body) then
+                    if node.body.kind is "forall" then
+                        set res to "for every " + subject + ", " + forall_body
+                    else
+                        set res to "for every " + subject + ", " + forall_body + " holds"
+                    end
                 else
                     set res to "for every " + subject + ", " + forall_body + " holds"
                 end
@@ -274,15 +310,23 @@ module Rean
         end
         if node.kind is "app" then
             if node.fn is not nothing then
-                if node.fn.kind is "const" then
-                    if node.fn.name is "Nat.totient" then
-                        set res to "the Euler totient of " + Rean.translate_depth(node.arg, depth + 1)
-                    end
-                    if node.fn.name is "Nat.divisors" then
-                        set res to "the positive divisors of " + Rean.translate_depth(node.arg, depth + 1)
-                    end
-                    if node.fn.name is "Nat.divisorSum" then
-                        set res to "the divisor sum of " + Rean.translate_depth(node.arg, depth + 1)
+                if is_record(node.fn) then
+                    if node.fn.kind is "const" then
+                        if node.fn.name is "Nat.totient" then
+                            set res to "the Euler totient of " + Rean.translate_depth(node.arg, depth + 1)
+                        end
+                        if node.fn.name is "Nat.divisors" then
+                            set res to "the positive divisors of " + Rean.translate_depth(node.arg, depth + 1)
+                        end
+                        if node.fn.name is "Nat.divisorSum" then
+                            set res to "the divisor sum of " + Rean.translate_depth(node.arg, depth + 1)
+                        end
+                        if node.fn.name is "Nat.factorial" or node.fn.name is "factorial" then
+                            set res to "the factorial of " + Rean.translate_depth(node.arg, depth + 1)
+                        end
+                        if node.fn.name is "Finset.range" then
+                            set res to "range " + Rean.translate_depth(node.arg, depth + 1)
+                        end
                     end
                 end
             end
@@ -296,6 +340,11 @@ module Rean
             set pname to node.name
             set ptarget to node.target
             set pargs to node.args
+            if pargs is not nothing then
+                if not is_list(pargs) then
+                    set pargs to nothing
+                end
+            end
             set first_arg to ""
             if pargs is nothing then
                 set first_arg to _arg_text(ptarget, depth)
@@ -367,6 +416,26 @@ module Rean
             set body to Rean.translate_depth(node.body, depth + 1)
             set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
         end
+        if node.kind is "finset_sum" then
+            set dom to Rean.translate_depth(node.domain, depth + 1)
+            set body to Rean.translate_depth(node.body, depth + 1)
+            set res to "the sum over " + _sanitize_text(node.binder) + " in " + dom + " of " + body
+        end
+        if node.kind is "padic_val" then
+            set val_base to Rean.translate_depth(node.base, depth + 1)
+            set val_operand to Rean.translate_depth(node.operand, depth + 1)
+            set res to "the p-adic valuation at " + val_base + " of " + val_operand
+        end
+        if node.kind is "factorial_val" then
+            set fval_base to Rean.translate_depth(node.base, depth + 1)
+            set fval_operand to Rean.translate_depth(node.operand, depth + 1)
+            set res to "the p-adic valuation at " + fval_base + " of the factorial of " + fval_operand
+        end
+        if node.kind is "floor_div" then
+            set num to Rean.translate_depth(node.numerator, depth + 1)
+            set den to Rean.translate_depth(node.denominator, depth + 1)
+            set res to "the floor of " + num + " divided by " + den
+        end
         if node.kind is "pow" then
             set pow_base to Rean.translate_depth(node.base, depth + 1)
             set pow_exp to Rean.translate_depth(node.exponent, depth + 1)
@@ -392,6 +461,9 @@ module Rean
         if thm is nothing then
             give back "Theorem: unavailable"
         end
+        if not is_record(thm) then
+            give back "Theorem: unavailable"
+        end
         set header to "Theorem '" + _sanitize_text(thm.name) + "': "
         set stmt to Rean.translate_depth(thm.statement, 0)
         give back header + stmt
@@ -401,23 +473,46 @@ module Rean
         if thm is nothing then
             give back "Proof Walkthrough: unavailable"
         end
+        if not is_record(thm) then
+            give back "Proof Walkthrough: unavailable"
+        end
         set text to "Proof Walkthrough for Theorem '" + _sanitize_text(thm.name) + "':\n"
         set idx to 1
         set steps to thm.proof_steps
         if steps is nothing or not is_list(steps) then
             set steps to []
         end
-        for each step in steps
-            set tactic to ""
-            set explanation to ""
-            if step is not nothing then
-                if is_record(step) then
-                    set tactic to _sanitize_text(step.tactic)
-                    set explanation to _sanitize_text(step.explanation)
+        set step_index to 0
+        set step_limit to 2048
+        set truncated to no
+        set step_text_total to 0
+        while step_index < length(steps)
+            if step_index >= step_limit then
+                set truncated to yes
+                set step_index to length(steps)
+            else
+                set step to steps[step_index]
+                set tactic to ""
+                set explanation to ""
+                if step is not nothing then
+                    if is_record(step) then
+                        set tactic to _sanitize_text(step.tactic)
+                        set explanation to _sanitize_text(step.explanation)
+                    end
                 end
+                set step_text_total to step_text_total + length(tactic) + length(explanation)
+                if step_text_total <= 1048576 then
+                    set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
+                    set idx to idx + 1
+                else
+                    set truncated to yes
+                    set step_index to length(steps)
+                end
+                set step_index to step_index + 1
             end
-            set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
-            set idx to idx + 1
+        end
+        if truncated then
+            set text to text + "  ... proof walkthrough truncated at the structural size limit ...\n"
         end
         if idx > 1 then
             set text to text + "  Q.E.D. Proof walkthrough complete (kernel verification is performed by the external Lean gate)."
@@ -448,6 +543,12 @@ module Rean
         if kind is "sum_range" or kind is "pow" then
             give back yes
         end
+        if kind is "finset_sum" or kind is "padic_val" or kind is "floor_div" then
+            give back yes
+        end
+        if kind is "factorial_val" then
+            give back yes
+        end
         give back no
     end
 
@@ -462,6 +563,7 @@ module Rean
         set stack to [ { node: node, depth: 0 } ]
         set i to 0
         set node_count to 0
+        set text_total to 0
         while i < length(stack)
             set item to stack[i]
             set current to item.node
@@ -484,9 +586,17 @@ module Rean
                 give back { valid: no, error: "Unrecognized AST node kind: " + to_text(k) }
             end
 
+            set text_total to text_total + _text_size(current.name) + _text_size(current.param) + _text_size(current.type) + _text_size(current.binder) + _text_size(current.target) + _text_size(current.a) + _text_size(current.b) + _text_size(current.c)
+            if text_total > 1048576 then
+                give back { valid: no, error: "AST exceeds the maximum text budget of 1 MiB" }
+            end
+
             if k is "var" or k is "const" or k is "sort" then
                 if not _is_nonempty_text(current.name) then
                     give back { valid: no, error: "Malformed " + k + " node: missing name" }
+                end
+                if length(current.name) > 4096 then
+                    give back { valid: no, error: "Malformed " + k + " node: name exceeds the maximum length" }
                 end
             end
 
@@ -496,6 +606,9 @@ module Rean
                 end
                 if not _is_nonempty_text(current.type) then
                     give back { valid: no, error: "Malformed " + k + " node: missing type" }
+                end
+                if length(current.param) > 4096 or length(current.type) > 4096 then
+                    give back { valid: no, error: "Malformed " + k + " node: parameter or type exceeds the maximum length" }
                 end
                 if current.body is nothing then
                     give back { valid: no, error: "Malformed " + k + " node: missing body" }
@@ -553,6 +666,9 @@ module Rean
                 if not _is_nonempty_text(current.binder) then
                     give back { valid: no, error: "Malformed divisor_sum node: missing binder" }
                 end
+                if length(current.binder) > 4096 then
+                    give back { valid: no, error: "Malformed divisor_sum node: binder exceeds the maximum length" }
+                end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed divisor_sum node: missing domain or body" }
                 end
@@ -564,11 +680,52 @@ module Rean
                 if not _is_nonempty_text(current.binder) then
                     give back { valid: no, error: "Malformed sum_range node: missing binder" }
                 end
+                if length(current.binder) > 4096 then
+                    give back { valid: no, error: "Malformed sum_range node: binder exceeds the maximum length" }
+                end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
                 end
                 set stack to push(stack, { node: current.domain, depth: depth + 1 })
                 set stack to push(stack, { node: current.body, depth: depth + 1 })
+            end
+
+            if k is "finset_sum" then
+                if not _is_nonempty_text(current.binder) then
+                    give back { valid: no, error: "Malformed finset_sum node: missing binder" }
+                end
+                if length(current.binder) > 4096 then
+                    give back { valid: no, error: "Malformed finset_sum node: binder exceeds the maximum length" }
+                end
+                if current.domain is nothing or current.body is nothing then
+                    give back { valid: no, error: "Malformed finset_sum node: missing domain or body" }
+                end
+                set stack to push(stack, { node: current.domain, depth: depth + 1 })
+                set stack to push(stack, { node: current.body, depth: depth + 1 })
+            end
+
+            if k is "padic_val" then
+                if current.base is nothing or current.operand is nothing then
+                    give back { valid: no, error: "Malformed padic_val node: missing base or operand" }
+                end
+                set stack to push(stack, { node: current.base, depth: depth + 1 })
+                set stack to push(stack, { node: current.operand, depth: depth + 1 })
+            end
+
+            if k is "factorial_val" then
+                if current.base is nothing or current.operand is nothing then
+                    give back { valid: no, error: "Malformed factorial_val node: missing base or operand" }
+                end
+                set stack to push(stack, { node: current.base, depth: depth + 1 })
+                set stack to push(stack, { node: current.operand, depth: depth + 1 })
+            end
+
+            if k is "floor_div" then
+                if current.numerator is nothing or current.denominator is nothing then
+                    give back { valid: no, error: "Malformed floor_div node: missing numerator or denominator" }
+                end
+                set stack to push(stack, { node: current.numerator, depth: depth + 1 })
+                set stack to push(stack, { node: current.denominator, depth: depth + 1 })
             end
 
             if k is "pow" then
@@ -583,12 +740,18 @@ module Rean
                 if not _is_nonempty_text(current.name) then
                     give back { valid: no, error: "Malformed predicate node: missing name" }
                 end
+                if length(current.name) > 4096 then
+                    give back { valid: no, error: "Malformed predicate node: name exceeds the maximum length" }
+                end
                 set has_payload to no
                 if current.target is nothing then
                     set has_payload to has_payload
                 else
                     if not is_text(current.target) then
                         give back { valid: no, error: "Malformed predicate node: target must be text" }
+                    end
+                    if length(current.target) > 4096 then
+                        give back { valid: no, error: "Malformed predicate node: target exceeds the maximum length" }
                     end
                     set has_payload to yes
                 end
@@ -610,6 +773,17 @@ module Rean
                             if not is_text(arg) then
                                 give back { valid: no, error: "Malformed predicate node: argument must be text or an AST node" }
                             end
+                            if length(arg) > 4096 then
+                                give back { valid: no, error: "Malformed predicate node: argument exceeds the maximum length" }
+                            end
+                            set node_count to node_count + 1
+                            if node_count > 10000 then
+                                give back { valid: no, error: "AST exceeds the maximum node count" }
+                            end
+                            set text_total to text_total + length(arg)
+                            if text_total > 1048576 then
+                                give back { valid: no, error: "AST exceeds the maximum text budget of 1 MiB" }
+                            end
                         end
                         set j to j + 1
                     end
@@ -620,6 +794,9 @@ module Rean
                 else
                     if not is_text(current.a) or not is_text(current.b) or not is_text(current.c) then
                         give back { valid: no, error: "Malformed predicate node: a, b, and c must all be text" }
+                    end
+                    if length(current.a) > 4096 or length(current.b) > 4096 or length(current.c) > 4096 then
+                        give back { valid: no, error: "Malformed predicate node: a, b, or c exceeds the maximum length" }
                     end
                     set has_payload to yes
                 end
@@ -638,6 +815,10 @@ module Rean
     to audit(thm)
         if thm is nothing then
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem is empty" }
+        end
+
+        if not is_record(thm) then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem is not a record" }
         end
 
         if not _is_nonempty_text(thm.name) then
@@ -661,7 +842,12 @@ module Rean
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body is empty (unproved conjecture)" }
         end
 
+        if length(thm.proof_steps) > 2048 then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum step count" }
+        end
+
         set i to 0
+        set step_text_total to 0
         while i < length(thm.proof_steps)
             set step to thm.proof_steps[i]
             if step is nothing or not is_record(step) then
@@ -675,6 +861,10 @@ module Rean
             end
             if length(step.tactic) > 100000 or length(step.explanation) > 100000 then
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof step " + to_text(i + 1) + " exceeds the maximum size" }
+            end
+            set step_text_total to step_text_total + length(step.tactic) + length(step.explanation)
+            if step_text_total > 1048576 then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum text budget of 1 MiB" }
             end
             set safe_tactic to _sanitize_text(step.tactic)
             if contains(safe_tactic, "sorry") or contains(safe_tactic, "admit") then
@@ -704,7 +894,24 @@ module Rean
         set out to { kind: "error", ok: no, error: "Invalid JSON input" }
         try
             set parsed to json.parse(text)
-            set out to parsed
+            if parsed is nothing then
+                set out to { kind: "error", ok: no, error: "JSON input is not an AST node: found null" }
+            else
+                if not is_record(parsed) then
+                    set out to { kind: "error", ok: no, error: "JSON input is not an AST node: expected a record" }
+                else
+                    if not _is_nonempty_text(parsed.kind) then
+                        set out to { kind: "error", ok: no, error: "JSON input is not an AST node: missing kind" }
+                    else
+                        set ast_check to validate_ast(parsed)
+                        if not ast_check.valid then
+                            set out to { kind: "error", ok: no, error: "JSON input is not a valid AST: " + ast_check.error }
+                        else
+                            set out to parsed
+                        end
+                    end
+                end
+            end
         catch err
             set out to { kind: "error", ok: no, error: "Invalid JSON input: " + _sanitize_text(to_text(err)) }
         end
