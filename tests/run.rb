@@ -23,6 +23,7 @@ import LegendreFormula as legendre
 import EuclidLemma as euclid_lemma
 import GeometricSeries as geometric
 import SumOfSquaresFormula as sos
+import TriangularNumber as tri
 import PythagoreanTriples as pyth_triples
 import SqrtPrimeIrrational as sqrt_prime
 import EuclideanDivision as euclidean_division
@@ -813,6 +814,115 @@ expect rean.deserialize_ast(nothing).ok to be no
 expect rean.deserialize_ast("[]").ok to be no
 expect rean.deserialize_ast("null").ok to be no
 
+// 13d-ter. Gauss Sum Formula for Triangular Numbers Translation, Proof & AST Roundtrip
+say "[13d-ter/16] Testing Gauss's triangular-number formula..."
+set tri_thm to tri.get_theorem()
+set tri_trans to rean.translate_theorem(tri_thm)
+say "  Translation: " + tri_trans
+say rean.explain_proof(tri_thm)
+set tri_roundtrip to tri.verify_roundtrip()
+say "  AST roundtrip: " + tri_roundtrip.reason
+
+set tri_div_thm to tri.get_division_theorem()
+set tri_div_trans to rean.translate_theorem(tri_div_thm)
+say "  Division translation: " + tri_div_trans
+say rean.explain_proof(tri_div_thm)
+
+set tri_sum to tri.get_triangular_sum_definition()
+expect tri_sum.kind to be "sum_range"
+expect tri_sum.binder to be "i"
+expect tri_sum.domain.name to be "range n"
+expect tri_sum.body.kind to be "var"
+expect tri_sum.body.name to be "i + 1"
+
+set tri_successor to tri.get_successor_identity()
+expect tri_successor.kind to be "equals"
+expect tri_successor.left.name to be "n * (n + 1) + 2 * (n + 1)"
+expect tri_successor.right.name to be "(n + 1) * ((n + 1) + 1)"
+
+set tri_lemmas to tri.get_lemmas()
+expect is_list(tri_lemmas) to be yes
+expect length(tri_lemmas) to be 2
+expect contains(tri_lemmas[0].tactic, "triSum_succ") to be yes
+expect contains(tri_lemmas[0].explanation, "Nat.sum_range_succ") to be yes
+expect contains(tri_lemmas[1].tactic, "triangular_succ_identity") to be yes
+
+expect tri_roundtrip.ok to be yes
+expect tri.verify_division_roundtrip().ok to be yes
+
+// 13d-ter-bis. Triangular-number adversarial/negative hardening
+set tri_adv_nil to tri._roundtrip(nothing)
+expect tri_adv_nil.ok to be no
+expect contains(tri_adv_nil.reason, "empty") to be yes
+expect tri._roundtrip(5).ok to be no
+expect tri._roundtrip("range n").ok to be no
+set tri_adv_missing_body to tri._roundtrip({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "range n" } })
+expect tri_adv_missing_body.ok to be no
+expect contains(tri_adv_missing_body.reason, "validation") to be yes
+set tri_adv_unsafe_roundtrip to tri._roundtrip({ kind: "sum_range", binder: "i", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "i" } })
+expect tri_adv_unsafe_roundtrip.ok to be no
+expect contains(tri_adv_unsafe_roundtrip.reason, "domain") to be yes
+expect tri._roundtrip({ kind: "bogus" }).ok to be no
+
+set tri_adv_long_name to ""
+set tri_adv_i to 0
+while tri_adv_i < 5000
+    set tri_adv_long_name to tri_adv_long_name + "x"
+    set tri_adv_i to tri_adv_i + 1
+end
+set tri_adv_oversized to tri._roundtrip({ kind: "var", name: tri_adv_long_name })
+expect tri_adv_oversized.ok to be no
+expect contains(tri_adv_oversized.reason, "maximum length") to be yes
+
+set tri_adv_escapes to ["sorry", "admit", "sorryAx", "native_decide", "ofReduceBool", "implemented_by", "axiom", "constant", "opaque", "unsafe", "extern"]
+set tri_adv_e to 0
+while tri_adv_e < length(tri_adv_escapes)
+    set tri_adv_escape_thm to { kind: "theorem", name: "triangular_number", params: tri_thm.params, statement: tri_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: tri_adv_escapes[tri_adv_e], explanation: "pretend" } ] }
+    set tri_adv_escape_report to rean.audit(tri_adv_escape_thm)
+    expect tri_adv_escape_report.sound to be no
+    expect contains(tri_adv_escape_report.reason, "forbidden trust escape") to be yes
+    set tri_adv_e to tri_adv_e + 1
+end
+
+set tri_adv_unicode_sorry to { kind: "theorem", name: "triangular_number", params: tri_thm.params, statement: tri_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: "sorr\u200By", explanation: "pretend" } ] }
+expect rean.audit(tri_adv_unicode_sorry).sound to be no
+
+set tri_adv_drift_stmt to { kind: "forall", param: "n", type: "Bool", body: { kind: "equals", left: { kind: "var", name: "n" }, right: { kind: "var", name: "n" } } }
+set tri_adv_drift_thm to { kind: "theorem", name: "triangular_number", params: ["n : Nat"], statement: tri_adv_drift_stmt, proof_steps: [ { kind: "tactic_step", tactic: "intro n", explanation: "Fix n." } ] }
+set tri_adv_drift_report to rean.audit(tri_adv_drift_thm)
+expect tri_adv_drift_report.sound to be no
+expect contains(tri_adv_drift_report.reason, "type") to be yes
+
+set tri_adv_arrow_stmt to { kind: "forall", param: "f", type: "Function Nat Bool", body: { kind: "var", name: "f" } }
+set tri_adv_arrow_thm to { kind: "theorem", name: "triangular_arrow_equiv", params: ["f : Nat -> Bool"], statement: tri_adv_arrow_stmt, proof_steps: [ { kind: "tactic_step", tactic: "intro f", explanation: "Fix f." } ] }
+expect rean.audit(tri_adv_arrow_thm).sound to be yes
+
+set tri_adv_safe_divisor to rean.validate_ast({ kind: "divisor_sum", binder: "d", domain: { kind: "app", fn: { kind: "const", name: "Nat.divisors" }, arg: { kind: "var", name: "n" } }, body: { kind: "var", name: "d" } })
+expect tri_adv_safe_divisor.valid to be yes
+set tri_adv_unsafe_divisor to rean.validate_ast({ kind: "divisor_sum", binder: "d", domain: { kind: "const", name: "../../etc/passwd" }, body: { kind: "var", name: "d" } })
+expect tri_adv_unsafe_divisor.valid to be no
+expect contains(tri_adv_unsafe_divisor.error, "domain") to be yes
+set tri_adv_unsafe_fn to rean.validate_ast({ kind: "divisor_sum", binder: "d", domain: { kind: "app", fn: { kind: "const", name: "../../etc/passwd" }, arg: { kind: "var", name: "d" } }, body: { kind: "var", name: "d" } })
+expect tri_adv_unsafe_fn.valid to be no
+set tri_adv_unsafe_arg to rean.validate_ast({ kind: "divisor_sum", binder: "d", domain: { kind: "app", fn: { kind: "const", name: "Nat.divisors" }, arg: { kind: "var", name: "../escape" } }, body: { kind: "var", name: "d" } })
+expect tri_adv_unsafe_arg.valid to be no
+expect rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: ".hidden" }, body: { kind: "var", name: "i" } }).valid to be no
+expect rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: "\"hidden\"" }, body: { kind: "var", name: "i" } }).valid to be no
+expect rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: "n." }, body: { kind: "var", name: "i" } }).valid to be no
+expect rean.validate_ast({ kind: "sum_range", binder: "i", domain: { kind: "var", name: "n" }, body: { kind: "var", name: "i" } }).valid to be yes
+
+set tri_adv_huge_thm to { kind: "theorem", name: tri_adv_long_name, params: tri_thm.params, statement: tri_thm.statement, proof_steps: tri_thm.proof_steps }
+set tri_adv_huge_trans to rean.translate_theorem(tri_adv_huge_thm)
+expect contains(tri_adv_huge_trans, "<oversized theorem name>") to be yes
+expect length(tri_adv_huge_trans) < 2000 to be yes
+expect contains(rean.explain_proof(tri_adv_huge_thm), "<oversized theorem name>") to be yes
+
+set tri_adv_html_thm to { kind: "theorem", name: "triangular_number", params: tri_thm.params, statement: tri_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: "exact <script>alert(1)</script>", explanation: "<img src=x onerror=alert(1)>" }, { kind: "tactic_step", tactic: "have h : 0 < n", explanation: "Keep the comparison readable." } ] }
+set tri_adv_html_walk to rean.explain_proof(tri_adv_html_thm)
+expect contains(tri_adv_html_walk, "<script") to be no
+expect contains(tri_adv_html_walk, "<img") to be no
+expect contains(tri_adv_html_walk, "0 < n") to be yes
+
 // 13e. Primitive Pythagorean Triples Translation, Proof & AST Roundtrip
 say "[13e/16] Testing primitive Pythagorean triples..."
 set pyth_triples_thm to pyth_triples.get_theorem()
@@ -920,6 +1030,7 @@ set audit_legendre to rean.audit(legendre_thm)
 set audit_euclid_lemma to rean.audit(euclid_lemma_thm)
 set audit_geometric to rean.audit(geometric_thm)
 set audit_sos to rean.audit(sos_thm)
+set audit_tri to rean.audit(tri_thm)
 set audit_pyth_triples to rean.audit(pyth_triples_thm)
 say "  Euclid audit: " + audit_e.reason
 say "  Pythagoras audit: " + audit_p.reason
@@ -940,6 +1051,7 @@ say "  Legendre formula audit: " + audit_legendre.reason
 say "  Euclid lemma audit: " + audit_euclid_lemma.reason
 say "  Geometric series audit: " + audit_geometric.reason
 say "  Sum of squares audit: " + audit_sos.reason
+say "  Triangular number audit: " + audit_tri.reason
 say "  Pythagorean triples audit: " + audit_pyth_triples.reason
 
 // 15. Hard assertions: the gate must fail on any regression
@@ -1920,6 +2032,80 @@ expect contains(sos_lean_src, "implemented_by") to be no
 expect contains(sos_lean_src, "ofReduceBool") to be no
 
 expect files_read("modules/SumOfSquaresFormula.rb") to be files_read("theorems/sum_of_squares_formula.rb")
+
+set tri_audit to rean.audit(tri_thm)
+expect tri_audit.sound to be yes
+expect tri_audit.kernel_verified to be no
+expect tri_audit.verification to be "structural"
+expect contains(tri_audit.reason, "triangular_number") to be yes
+expect contains(tri_audit.reason, "structural") to be yes
+
+set tri_stmt to tri_thm.statement
+expect tri_stmt.kind to be "forall"
+expect tri_stmt.param to be "n"
+expect tri_stmt.type to be "Nat"
+expect tri_stmt.body.kind to be "equals"
+expect tri_stmt.body.left.kind to be "mul"
+expect tri_stmt.body.left.left.name to be "2"
+expect tri_stmt.body.left.right.kind to be "sum_range"
+expect tri_stmt.body.left.right.binder to be "i"
+expect tri_stmt.body.left.right.domain.name to be "range n"
+expect tri_stmt.body.left.right.body.name to be "i + 1"
+expect tri_stmt.body.right.kind to be "var"
+expect tri_stmt.body.right.name to be "n * (n + 1)"
+
+set tri_div_stmt to tri_div_thm.statement
+expect tri_div_stmt.kind to be "forall"
+expect tri_div_stmt.body.kind to be "equals"
+expect tri_div_stmt.body.left.kind to be "sum_range"
+expect tri_div_stmt.body.right.kind to be "floor_div"
+expect tri_div_stmt.body.right.numerator.name to be "n * (n + 1)"
+expect tri_div_stmt.body.right.denominator.name to be "2"
+
+set tri_walk to rean.explain_proof(tri_thm)
+expect contains(tri_walk, "induction n with") to be yes
+expect contains(tri_walk, "triSum_succ") to be yes
+expect contains(tri_walk, "Nat.sum_range_succ") to be yes
+expect contains(tri_walk, "Nat.mul_add") to be yes
+expect contains(tri_walk, "triangular_succ_identity") to be yes
+expect contains(tri_walk, "Q.E.D.") to be yes
+
+set tri_lean_src to files_read("lean/triangular_number.lean")
+expect contains(tri_lean_src, "def triSum") to be yes
+expect contains(tri_lean_src, "theorem triSum_succ") to be yes
+expect contains(tri_lean_src, "theorem triangular_succ_identity") to be yes
+expect contains(tri_lean_src, "theorem two_mul_triSum") to be yes
+expect contains(tri_lean_src, "theorem triSum_eq_div") to be yes
+expect contains(tri_lean_src, "theorem triangular_number ") to be yes
+expect contains(tri_lean_src, "theorem triangular_number_div") to be yes
+expect contains(tri_lean_src, "theorem triangular_number_list") to be yes
+expect contains(tri_lean_src, "theorem triangular_number_forall") to be yes
+expect contains(tri_lean_src, "Nat.sum_range_succ") to be yes
+expect contains(tri_lean_src, "#print axioms triangular_number") to be yes
+expect contains(tri_lean_src, "#print axioms triangular_number_forall") to be yes
+expect contains(tri_lean_src, "import Lean.Elab.Command") to be yes
+expect contains(tri_lean_src, "Lean.collectAxioms") to be yes
+expect contains(tri_lean_src, "unexpected axioms") to be yes
+expect contains(tri_lean_src, "``TriangularNumber.triangular_number") to be yes
+expect contains(tri_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(tri_lean_src, "triSum 5 = 15") to be yes
+expect contains(tri_lean_src, "triSum 10 = 55") to be yes
+expect contains(tri_lean_src, "triSum 5 ≠ 14") to be yes
+expect contains(tri_lean_src, "triSum 10 ≠ 54") to be yes
+expect contains(tri_lean_src, "sorry") to be no
+expect contains(tri_lean_src, "admit") to be no
+expect contains(tri_lean_src, "sorryAx") to be no
+expect contains(tri_lean_src, "native_decide") to be no
+expect contains(tri_lean_src, "implemented_by") to be no
+expect contains(tri_lean_src, "ofReduceBool") to be no
+expect contains(tri_lean_src, "axiom ") to be no
+expect contains(tri_lean_src, "constant ") to be no
+expect contains(tri_lean_src, "opaque ") to be no
+expect contains(tri_lean_src, "unsafe ") to be no
+expect contains(tri_lean_src, "extern ") to be no
+expect files_read("modules/TriangularNumber.rb") to be files_read("theorems/triangular_number.rb")
+expect rean.verify_roundtrip_ast(tri_thm.statement).ok to be yes
+expect rean.verify_roundtrip_ast(tri_div_thm.statement).ok to be yes
 
 set pyth_triples_audit to rean.audit(pyth_triples_thm)
 expect pyth_triples_audit.sound to be yes

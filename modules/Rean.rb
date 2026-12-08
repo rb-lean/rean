@@ -142,6 +142,34 @@ module Rean
         give back regex_replace(out, "<([A-Za-z!/])", "&lt;$1")
     end
 
+    to _strip_ignorable(text)
+        if not is_text(text) then
+            give back ""
+        end
+        set out to regex_replace(text, "[\\x00-\\x1F\\x7F-\\x9F\\u00A0\\u00AD\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u2060-\\u206F\\u3000\\uFEFF]", "")
+        give back regex_replace(out, "\\p" + "{" + "Cf" + "}", "")
+    end
+
+    to _neutralize_html_tags(text)
+        if not is_text(text) then
+            give back ""
+        end
+        give back regex_replace(text, "<([A-Za-z/!?])", "&lt;$1")
+    end
+
+    to _safe_display_name(name)
+        if name is nothing then
+            give back ""
+        end
+        if not is_text(name) then
+            give back "<invalid theorem name>"
+        end
+        if length(name) > 512 then
+            give back "<oversized theorem name>"
+        end
+        give back _sanitize_text(name)
+    end
+
     to _text_size(value)
         if not is_text(value) then
             give back 0
@@ -169,7 +197,26 @@ module Rean
         if length(name) > 128 then
             give back no
         end
-        give back regex_is_match(name, "^[A-Za-z0-9_.]+$")
+        give back regex_is_match(name, "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*$")
+    end
+
+    to _is_safe_finset_const(name)
+        if not is_text(name) then
+            give back no
+        end
+        if name is "{}" then
+            give back yes
+        end
+        if regex_is_match(name, "^\\{[0-9]+(, [0-9]+)*\\}$") then
+            give back yes
+        end
+        if regex_is_match(name, "^\\[[0-9]+(, [0-9]+)*\\]$") then
+            give back yes
+        end
+        if regex_is_match(name, "^range [A-Za-z0-9_.]+$") then
+            give back yes
+        end
+        give back no
     end
 
     to _is_safe_finset_domain(domain)
@@ -183,20 +230,28 @@ module Rean
             give back yes
         end
         if domain.kind is "const" then
-            if not is_text(domain.name) then
+            give back _is_safe_finset_const(domain.name)
+        end
+        if domain.kind is "app" then
+            set fn to domain.fn
+            set arg to domain.arg
+            if fn is nothing or not is_record(fn) then
                 give back no
             end
-            if domain.name is "{}" then
-                give back yes
+            if not (fn.kind is "const" or fn.kind is "var") then
+                give back no
             end
-            if regex_is_match(domain.name, "^\\{[0-9]+(, [0-9]+)*\\}$") then
-                give back yes
+            if not _is_valid_identifier(fn.name) then
+                give back no
             end
-            if regex_is_match(domain.name, "^\\[[0-9]+(, [0-9]+)*\\]$") then
-                give back yes
+            if arg is nothing or not is_record(arg) then
+                give back no
             end
-            if regex_is_match(domain.name, "^range [A-Za-z0-9_.]+$") then
-                give back yes
+            if arg.kind is "var" then
+                give back _is_valid_identifier(arg.name)
+            end
+            if arg.kind is "const" then
+                give back _is_safe_finset_const(arg.name)
             end
         end
         give back no
@@ -705,7 +760,7 @@ module Rean
         if not is_record(thm) then
             give back "Theorem: unavailable"
         end
-        set header to "Theorem '" + _sanitize_text(thm.name) + "': "
+        set header to "Theorem '" + _safe_display_name(thm.name) + "': "
         set ast_check to Rean.validate_ast(thm.statement)
         if not ast_check.valid then
             give back header + "<invalid statement: " + _sanitize_text(ast_check.error) + ">"
@@ -721,7 +776,7 @@ module Rean
         if not is_record(thm) then
             give back "Proof Walkthrough: unavailable"
         end
-        set text to "Proof Walkthrough for Theorem '" + _sanitize_text(thm.name) + "':\n"
+        set text to "Proof Walkthrough for Theorem '" + _safe_display_name(thm.name) + "':\n"
         set idx to 1
         set steps to thm.proof_steps
         if steps is nothing or not is_list(steps) then
@@ -754,8 +809,8 @@ module Rean
                     set explanation to ""
                     if step is not nothing then
                         if is_record(step) then
-                            set tactic to _sanitize_text(step.tactic)
-                            set explanation to _sanitize_text(step.explanation)
+                            set tactic to _neutralize_html_tags(_sanitize_text(step.tactic))
+                            set explanation to _neutralize_html_tags(_sanitize_text(step.explanation))
                         end
                     end
                     set text to text + "  Step " + to_text(idx) + " [" + tactic + "]: " + explanation + "\n"
@@ -925,6 +980,9 @@ module Rean
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed divisor_sum node: missing domain or body" }
                 end
+                if not _is_safe_finset_domain(current.domain) then
+                    give back { valid: no, error: "Malformed divisor_sum node: domain must be a variable or a finite numeric set" }
+                end
                 set stack to push(stack, { node: current.domain, depth: depth + 1 })
                 set stack to push(stack, { node: current.body, depth: depth + 1 })
             end
@@ -1092,6 +1150,14 @@ module Rean
         give back regex_replace(_sanitize_text(entry), " :.*$", "")
     end
 
+    to _extract_param_type(entry)
+        set safe to _sanitize_text(entry)
+        if not regex_is_match(safe, " *:") then
+            give back ""
+        end
+        give back trim(regex_replace(safe, "^[A-Za-z0-9_.]+ *: *", ""))
+    end
+
     to _is_valid_param_entry(entry)
         if not _is_nonempty_text(entry) then
             give back no
@@ -1102,11 +1168,70 @@ module Rean
         give back regex_is_match(entry, "^[A-Za-z0-9_.]+( :.+)?$")
     end
 
+    to _type_atom_paren(text)
+        set t to trim(text)
+        if length(t) is 0 then
+            give back ""
+        end
+        if regex_is_match(t, "^[A-Za-z0-9_.]+$") then
+            give back t
+        end
+        if starts_with(t, "(") and ends_with(t, ")") then
+            give back t
+        end
+        give back "(" + t + ")"
+    end
+
+    to _normalize_type_text(text)
+        if not is_text(text) then
+            give back ""
+        end
+        set t to trim(regex_replace(_sanitize_text(text), "[ \t\r\n]+", " "))
+        set parts to split(t, "->")
+        if length(parts) <= 1 then
+            give back t
+        end
+        set index to length(parts) - 1
+        set acc to _type_atom_paren(parts[index])
+        set index to index - 1
+        while index >= 0
+            set acc to "Function " + _type_atom_paren(parts[index]) + " " + acc
+            set index to index - 1
+        end
+        give back acc
+    end
+
+    to _is_sort_type(type_text)
+        set t to _normalize_type_text(type_text)
+        if t is "Prop" then
+            give back yes
+        end
+        if regex_is_match(t, "^Type( [A-Za-z0-9_.]+)?$") then
+            give back yes
+        end
+        if regex_is_match(t, "^Sort( [A-Za-z0-9_.]+)?$") then
+            give back yes
+        end
+        give back no
+    end
+
+    to _find_param_index(names, needle)
+        set i to 0
+        while i < length(names)
+            if names[i] is needle then
+                give back i
+            end
+            set i to i + 1
+        end
+        give back -1
+    end
+
     to _contains_forbidden_tactic(tactic)
         if not is_text(tactic) then
             give back no
         end
-        give back regex_is_match(tactic, "(?i)\\b(sorry|admit|sorryax|native_decide|ofreducebool|implemented_by|axiom|constant|opaque|unsafe|extern)\\b")
+        set scanned to _strip_ignorable(tactic)
+        give back regex_is_match(scanned, "(?i)\\b(sorry|admit|sorryax|native_decide|ofreducebool|implemented_by|axiom|constant|opaque|unsafe|extern)\\b")
     end
 
     // Auditor: structural checks only. Kernel verification lives in the Lean gate.
@@ -1138,6 +1263,7 @@ module Rean
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem declaration exceeds the maximum parameter count" }
         end
         set param_names to []
+        set param_types to []
         set pindex to 0
         while pindex < length(declared_params)
             set param_entry to declared_params[pindex]
@@ -1149,6 +1275,7 @@ module Rean
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Invalid theorem parameter identifier at position " + to_text(pindex + 1) }
             end
             set param_names to push(param_names, param_name)
+            set param_types to push(param_types, _extract_param_type(param_entry))
             set pindex to pindex + 1
         end
 
@@ -1189,8 +1316,7 @@ module Rean
             if step_text_total > 1048576 then
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum text budget of 1 MiB" }
             end
-            set safe_tactic to _sanitize_text(step.tactic)
-            if _contains_forbidden_tactic(safe_tactic) then
+            if _contains_forbidden_tactic(step.tactic) then
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof contains a forbidden trust escape (sorry/admit/native_decide/axiom/unsafe/etc.)" }
             end
             set i to i + 1
@@ -1200,8 +1326,20 @@ module Rean
         set binder_depth to 0
         while binder is not nothing and is_record(binder) and binder.kind is "forall" and binder_depth < 256
             set binder_name to _sanitize_text(binder.param)
-            if not contains(param_names, binder_name) then
+            set param_index to _find_param_index(param_names, binder_name)
+            if param_index < 0 then
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement binder '" + binder_name + "' is not declared in the theorem parameters" }
+            end
+            set declared_type to param_types[param_index]
+            if _is_nonempty_text(declared_type) and not _is_sort_type(declared_type) then
+                if not _is_nonempty_text(binder.type) then
+                    give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement binder '" + binder_name + "' is missing its type" }
+                end
+                set normalized_declared to _normalize_type_text(declared_type)
+                set normalized_binder to _normalize_type_text(binder.type)
+                if not (normalized_declared is normalized_binder) then
+                    give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement binder '" + binder_name + "' has type '" + _sanitize_text(binder.type) + "' but the declaration specifies type '" + _sanitize_text(declared_type) + "'" }
+                end
             end
             set binder to binder.body
             set binder_depth to binder_depth + 1
