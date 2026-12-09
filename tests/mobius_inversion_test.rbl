@@ -1,0 +1,361 @@
+// Tests for the Mobius Inversion Formula component (rean-029)
+
+test "mobius divisors and proper divisors are enumerated"
+    import MobiusInversion as mobius
+
+    set ds to mobius.divisors(12)
+    expect length(ds) to be 6
+    expect ds[0] to be 1
+    expect ds[1] to be 2
+    expect ds[2] to be 3
+    expect ds[3] to be 4
+    expect ds[4] to be 6
+    expect ds[5] to be 12
+
+    set proper to mobius.proper_divisors(12)
+    expect length(proper) to be 5
+    expect proper[0] to be 1
+    expect proper[4] to be 6
+end
+
+test "mobius divisors follow the Lean boundary convention at zero"
+    import MobiusInversion as mobius
+
+    // Lean: divisors 0 = [0] and properDivisors 0 = [].
+    set zero_divisors to mobius.divisors(0)
+    expect length(zero_divisors) to be 1
+    expect zero_divisors[0] to be 0
+    expect length(mobius.proper_divisors(0)) to be 0
+
+    set one_divisors to mobius.divisors(1)
+    expect length(one_divisors) to be 1
+    expect one_divisors[0] to be 1
+    expect length(mobius.proper_divisors(1)) to be 0
+end
+
+test "mobius table matches the classical values"
+    import MobiusInversion as mobius
+
+    set table to mobius.mobius_table(12)
+    expect length(table) to be 13
+    expect table[0] to be 0
+    expect table[1] to be 1
+    expect table[2] to be -1
+    expect table[3] to be -1
+    expect table[4] to be 0
+    expect table[5] to be -1
+    expect table[6] to be 1
+    expect table[7] to be -1
+    expect table[8] to be 0
+    expect table[9] to be 0
+    expect table[10] to be 1
+    expect table[11] to be -1
+    expect table[12] to be 0
+
+    expect mobius.mobius_value(0) to be 0
+    expect mobius.mobius_value(1) to be 1
+    expect mobius.mobius_value(6) to be 1
+    expect mobius.mobius_value(12) to be 0
+    expect mobius.mobius_value(30) to be -1
+end
+
+test "sum of mobius over divisors is the identity indicator"
+    import MobiusInversion as mobius
+
+    expect mobius.sum_mobius_divisors(0) to be 0
+    expect mobius.sum_mobius_divisors(1) to be 1
+    expect mobius.sum_mobius_divisors(2) to be 0
+    expect mobius.sum_mobius_divisors(3) to be 0
+    expect mobius.sum_mobius_divisors(4) to be 0
+    expect mobius.sum_mobius_divisors(6) to be 0
+    expect mobius.sum_mobius_divisors(12) to be 0
+    expect mobius.sum_mobius_divisors(7) to be 0
+
+    set n to 1
+    while n <= 12
+        if n is 1 then
+            expect mobius.sum_mobius_divisors(n) to be 1
+        end
+        if n is not 1 then
+            expect mobius.sum_mobius_divisors(n) to be 0
+        end
+        set n to n + 1
+    end
+end
+
+test "dirichlet convolution of mobius and zeta is epsilon"
+    import MobiusInversion as mobius
+
+    set mu to mobius.mobius_table(12)
+    set zeta to mobius.zeta_table(12)
+
+    set n to 1
+    while n <= 12
+        expect mobius.dirichlet_convolution(mu, zeta, n) to be mobius.epsilon_value(n)
+        set n to n + 1
+    end
+
+    expect mobius.dirichlet_convolution(mu, zeta, 1) to be 1
+    expect mobius.dirichlet_convolution(mu, zeta, 6) to be 0
+    expect mobius.dirichlet_convolution(mu, zeta, 12) to be 0
+end
+
+test "inversion recovers f from its divisor-sum transform including nonzero f[0]"
+    import MobiusInversion as mobius
+
+    set f to [5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    set g to mobius.divisor_transform_table(f, 12)
+    expect g[0] to be 5
+    expect g[1] to be 1
+    expect g[2] to be 3
+    expect g[6] to be 12
+    expect g[12] to be 28
+
+    set recovered to mobius.inverse_divisor_transform(f, 12)
+    expect recovered[0] to be 5
+    set i to 1
+    while i < length(f)
+        expect recovered[i] to be f[i]
+        set i to i + 1
+    end
+
+    set small to mobius.inverse_divisor_transform([5, 5, 5], 2)
+    expect length(small) to be 3
+    expect small[0] to be 5
+    expect small[1] to be 5
+    expect small[2] to be 5
+end
+
+test "mobius utilities reject malformed and oversized inputs"
+    import MobiusInversion as mobius
+
+    set text_divisors to mobius.divisors("12")
+    expect text_divisors.ok to be no
+    expect contains(text_divisors.error, "nonnegative integer") to be yes
+
+    set nil_divisors to mobius.divisors(nothing)
+    expect nil_divisors.ok to be no
+    expect contains(nil_divisors.error, "nonnegative integer") to be yes
+
+    set fractional_divisors to mobius.divisors(3.5)
+    expect fractional_divisors.ok to be no
+    expect contains(fractional_divisors.error, "nonnegative integer") to be yes
+
+    set text_table to mobius.mobius_table("5")
+    expect text_table.ok to be no
+    expect contains(text_table.error, "nonnegative integer") to be yes
+
+    set fractional_value to mobius.mobius_value(3.5)
+    expect fractional_value.ok to be no
+    expect contains(fractional_value.error, "nonnegative integer") to be yes
+
+    set bad_lookup to mobius._lookup([1, 2], 3.5)
+    expect bad_lookup.ok to be no
+    expect contains(bad_lookup.error, "nonnegative integer") to be yes
+
+    set nil_lookup to mobius._lookup(nothing, 0)
+    expect nil_lookup.ok to be no
+    expect contains(nil_lookup.error, "list") to be yes
+
+    set oversized_table to mobius.mobius_table(1000000)
+    expect oversized_table.ok to be no
+    expect contains(oversized_table.error, "no larger than") to be yes
+
+    set oversized_divisors to mobius.divisors(10001)
+    expect oversized_divisors.ok to be no
+    expect contains(oversized_divisors.error, "no larger than") to be yes
+
+    set short_sum to mobius.divisor_sum([1, 2], 5)
+    expect short_sum.ok to be no
+    expect contains(short_sum.error, "requires a value") to be yes
+
+    set short_conv to mobius.dirichlet_convolution([1], [1], 2)
+    expect short_conv.ok to be no
+    expect contains(short_conv.error, "requires") to be yes
+end
+
+test "mobius inversion theorem mirrors the Lean statement"
+    import MobiusInversion as mobius
+
+    set thm to mobius.get_theorem()
+    expect thm.name to be "mobius_inversion"
+    expect thm.params[0] to be "f : Nat → Int"
+    expect thm.params[1] to be "g : Nat → Int"
+    expect thm.params[2] to be "h : ∀ n, 0 < n → g n = divisorSum f n"
+
+    set statement to thm.statement
+    expect statement.kind to be "forall"
+    expect statement.param to be "f"
+    expect statement.type to be "Function Nat Int"
+
+    set forall_g to statement.body
+    expect forall_g.kind to be "forall"
+    expect forall_g.param to be "g"
+    expect forall_g.type to be "Function Nat Int"
+
+    set hypothesis_implication to forall_g.body
+    expect hypothesis_implication.kind to be "implies"
+
+    set hypothesis to hypothesis_implication.premise
+    expect hypothesis.kind to be "forall"
+    expect hypothesis.param to be "n"
+    expect hypothesis.type to be "Nat"
+    expect hypothesis.body.kind to be "implies"
+    expect hypothesis.body.premise.kind to be "greater_than"
+    expect hypothesis.body.premise.left.name to be "n"
+    expect hypothesis.body.premise.right.name to be "0"
+
+    set transform to hypothesis.body.conclusion
+    expect transform.kind to be "equals"
+    expect transform.left.kind to be "app"
+    expect transform.left.fn.name to be "g"
+    expect transform.left.arg.name to be "n"
+    expect transform.right.kind to be "divisor_sum"
+    expect transform.right.binder to be "d"
+    expect transform.right.domain.fn.name to be "Nat.divisors"
+    expect transform.right.body.kind to be "app"
+    expect transform.right.body.fn.name to be "f"
+    expect transform.right.body.arg.name to be "d"
+
+    set forall_n to hypothesis_implication.conclusion
+    expect forall_n.kind to be "forall"
+    expect forall_n.param to be "n"
+    expect forall_n.type to be "Nat"
+    expect forall_n.body.kind to be "implies"
+    expect forall_n.body.premise.kind to be "greater_than"
+
+    set inversion to forall_n.body.conclusion
+    expect inversion.kind to be "equals"
+    expect inversion.left.kind to be "app"
+    expect inversion.left.fn.name to be "f"
+    expect inversion.left.arg.name to be "n"
+    expect inversion.right.kind to be "divisor_sum"
+    expect inversion.right.binder to be "d"
+    expect inversion.right.domain.fn.name to be "Nat.divisors"
+    expect inversion.right.body.kind to be "mul"
+    expect inversion.right.body.left.kind to be "app"
+    expect inversion.right.body.left.fn.name to be "mobius"
+    expect inversion.right.body.left.arg.name to be "d"
+    expect inversion.right.body.right.kind to be "app"
+    expect inversion.right.body.right.fn.name to be "g"
+    expect inversion.right.body.right.arg.kind to be "floor_div"
+    expect inversion.right.body.right.arg.numerator.name to be "n"
+    expect inversion.right.body.right.arg.denominator.name to be "d"
+end
+
+test "mobius inversion theorem translates to plain english"
+    import Rean as rean
+    import MobiusInversion as mobius
+
+    set thm to mobius.get_theorem()
+    set translation to rean.translate_theorem(thm)
+
+    expect translation to be "Theorem 'mobius_inversion': for every integer-valued sequence f, for every integer-valued sequence g, if for every natural number n, if n is greater than 0, then g applied to n is equal to the sum over d in the positive divisors of n of f applied to d holds, then for every natural number n, if n is greater than 0, then f applied to n is equal to the sum over d in the positive divisors of n of mobius applied to d multiplied by g applied to the floor of n divided by d holds"
+end
+
+test "mobius inversion theorem passes the structural soundness audit"
+    import Rean as rean
+    import MobiusInversion as mobius
+
+    set report to rean.audit(mobius.get_theorem())
+    expect report.sound to be yes
+    expect report.kernel_verified to be no
+    expect report.verification to be "structural"
+    expect contains(report.reason, "mobius_inversion") to be yes
+    expect contains(report.reason, "structural") to be yes
+end
+
+test "mobius inversion exposes the divisor sum and convolution lemmas"
+    import Rean as rean
+    import MobiusInversion as mobius
+
+    set lemmas to mobius.get_lemmas()
+    expect length(lemmas) to be 2
+
+    set sum_lemma to mobius.get_mobius_sum_lemma()
+    expect sum_lemma.kind to be "equals"
+    expect sum_lemma.left.kind to be "divisor_sum"
+    expect sum_lemma.left.body.name to be "mu d"
+    expect sum_lemma.right.name to be "if n = 1 then 1 else 0"
+
+    set conv_lemma to mobius.get_convolution_identity()
+    expect conv_lemma.kind to be "equals"
+    expect conv_lemma.left.kind to be "divisor_sum"
+    expect contains(rean.translate(conv_lemma), "mu d * 1") to be yes
+
+    set convolution to mobius.get_dirichlet_convolution()
+    expect convolution.kind to be "divisor_sum"
+    expect convolution.body.kind to be "mul"
+    expect convolution.body.left.fn.name to be "f"
+    expect convolution.body.right.fn.name to be "g"
+
+    set mobius_convolution to mobius.get_mobius_convolution()
+    expect mobius_convolution.kind to be "divisor_sum"
+    expect mobius_convolution.body.kind to be "mul"
+    expect mobius_convolution.body.left.fn.name to be "mobius"
+    expect mobius_convolution.body.right.fn.name to be "g"
+end
+
+test "mobius inversion statement survives a JSON AST roundtrip"
+    import Rean as rean
+    import MobiusInversion as mobius
+
+    set statement to mobius.get_theorem().statement
+    set before_text to rean.serialize_ast(statement)
+    set restored to rean.deserialize_ast(before_text)
+    set after_text to rean.serialize_ast(restored)
+
+    expect after_text to be before_text
+    expect restored.kind to be "forall"
+    expect restored.body.kind to be "forall"
+    expect restored.body.body.kind to be "implies"
+    expect restored.body.body.premise.kind to be "forall"
+    expect restored.body.body.conclusion.kind to be "forall"
+    expect restored.body.body.conclusion.body.conclusion.kind to be "equals"
+    expect restored.body.body.conclusion.body.conclusion.right.kind to be "divisor_sum"
+
+    set report to rean.verify_roundtrip_ast(statement)
+    expect report.ok to be yes
+    expect contains(report.reason, "preserved") to be yes
+
+    set module_report to mobius.verify_roundtrip()
+    expect module_report.ok to be yes
+    expect module_report.ast.kind to be "forall"
+end
+
+test "mobius inversion Lean source mirrors the externally executed kernel gate"
+    set lean_src to files_read("lean/mobius_inversion.lean")
+
+    expect contains(lean_src, "noncomputable def mobius") to be yes
+    expect contains(lean_src, "def dirichlet") to be yes
+    expect contains(lean_src, "theorem sum_mobius_divisors") to be yes
+    expect contains(lean_src, "theorem mobius_inversion") to be yes
+    expect contains(lean_src, "theorem mobius_inversion (f g : Nat → Int)") to be yes
+    expect contains(lean_src, "(h : ∀ n, 0 < n → g n = divisorSum f n)") to be yes
+    expect contains(lean_src, "∀ n, 0 < n → f n = dirichlet mobius g n") to be yes
+    expect contains(lean_src, "pair_sum_swap") to be yes
+    expect contains(lean_src, "#print axioms mobius_inversion") to be yes
+    expect contains(lean_src, "Lean.collectAxioms") to be yes
+    expect contains(lean_src, "run_cmd do") to be yes
+    expect contains(lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+    expect contains(lean_src, "unexpected axioms") to be yes
+    expect contains(lean_src, "divisorSum mobius 1 = 1") to be yes
+    expect contains(lean_src, "divisorSum mobius 2 = 0") to be yes
+    expect contains(lean_src, "divisorSum mobius 6 = 0") to be yes
+    expect contains(lean_src, "divisorSum mobius 12 = 0") to be yes
+    expect contains(lean_src, "sorry") to be no
+    expect contains(lean_src, "admit") to be no
+    expect contains(lean_src, "sorryAx") to be no
+    expect contains(lean_src, "axiom ") to be no
+    expect contains(lean_src, "unsafe ") to be no
+    expect contains(lean_src, "native_decide") to be no
+    expect contains(lean_src, "@[implemented_by") to be no
+    expect contains(lean_src, "extern ") to be no
+
+    set toolchain to files_read("lean-toolchain")
+    expect contains(toolchain, "leanprover/lean4:v4.36.0") to be yes
+    set manifest to files_read("rb.toml")
+    expect contains(manifest, "target_version = \"4.36.0\"") to be yes
+
+    expect files_read("modules/MobiusInversion.rbl") to be files_read("theorems/mobius_inversion.rbl")
+end

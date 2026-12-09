@@ -1,0 +1,504 @@
+// Canonical Theorem: Mobius Inversion Formula
+// Formal Lean 4 representation (self-contained core proof):
+// noncomputable def mobius (n : Nat) : Int := ...
+// def dirichlet (f g : Nat -> Int) (n : Nat) : Int :=
+//   ((divisors n).map (fun d => f d * g (n / d))).sum
+// theorem sum_mobius_divisors (n : Nat) :
+//     divisorSum mobius n = if n = 1 then 1 else 0
+// theorem mobius_inversion (f g : Nat -> Int)
+//     (h : forall n, 0 < n -> g n = divisorSum f n) :
+//     forall n, 0 < n -> f n = dirichlet mobius g n
+//
+// The Lean file defines the Mobius function by its Dirichlet-inverse
+// recursion, proves sum_{d | n} mu(d) = [n = 1], and obtains the inversion
+// formula by reindexing the divisor-pair sums inside Dirichlet convolution.
+// The Redblue utilities below expose divisors, divisor sums, Dirichlet
+// convolution, the zeta/epsilon tables, and the Mobius lemmas.
+//
+// Every public entry point validates its inputs and returns a structured
+// error record `{ ok: no, error: ... }` instead of coercing, crashing, or
+// looping on malformed or oversized values.  All loops are bounded by
+// `_max_limit`, so no caller can force unbounded CPU or memory use.
+//
+// Redblue `set` bindings inside a function are visible to its callers, so
+// every local in this module uses a function-specific prefix.  This prevents
+// helper calls from clobbering a caller's loop counters.
+
+module MobiusInversion
+    to _max_limit()
+        give back 10000
+    end
+
+    to _max_values()
+        give back 10001
+    end
+
+    to _error(message)
+        give back { ok: no, error: message, value: nothing, values: [], table: [] }
+    end
+
+    to _is_error(value)
+        if not is_record(value) then
+            give back no
+        end
+        if value.ok is no then
+            give back yes
+        end
+        give back no
+    end
+
+    to _is_nat(value)
+        if not is_number(value) then
+            give back no
+        end
+        if value < 0 then
+            give back no
+        end
+        if value > _max_limit() then
+            give back no
+        end
+        if not (value is floor(value)) then
+            give back no
+        end
+        give back yes
+    end
+
+    to _is_values_list(values)
+        if not is_list(values) then
+            give back no
+        end
+        if length(values) > _max_values() then
+            give back no
+        end
+        set isv_i to 0
+        while isv_i < length(values)
+            if not is_number(values[isv_i]) then
+                give back no
+            end
+            if not (values[isv_i] is floor(values[isv_i])) then
+                give back no
+            end
+            set isv_i to isv_i + 1
+        end
+        give back yes
+    end
+
+    to _nat_error(name)
+        give back _error(name + " expects a nonnegative integer no larger than " + to_text(_max_limit()) + ".")
+    end
+
+    to _list_error(name)
+        give back _error(name + " expects a list of at most " + to_text(_max_values()) + " integers.")
+    end
+
+    to _safe_div(numerator, denominator)
+        if denominator is 0 then
+            give back 0
+        end
+        give back floor(numerator / denominator)
+    end
+
+    // Divisors of a nonnegative integer, in ascending order.  Lean defines
+    // `divisors 0 = [0]`; the same boundary convention is used here.
+    to _divisors_unchecked(n)
+        if n is 0 then
+            give back [0]
+        end
+        set div_small to []
+        set div_large to []
+        set div_d to 1
+        while div_d * div_d <= n
+            if n % div_d is 0 then
+                set div_small to push(div_small, div_d)
+                set div_q to floor(n / div_d)
+                if div_q is not div_d then
+                    set div_large to push(div_large, div_q)
+                end
+            end
+            set div_d to div_d + 1
+        end
+        set div_i to length(div_large) - 1
+        while div_i >= 0
+            set div_small to push(div_small, div_large[div_i])
+            set div_i to div_i - 1
+        end
+        give back div_small
+    end
+
+    to _proper_divisors_unchecked(n)
+        set prop_all to _divisors_unchecked(n)
+        set prop_out to []
+        set prop_i to 0
+        while prop_i < length(prop_all)
+            if prop_all[prop_i] is not n then
+                set prop_out to push(prop_out, prop_all[prop_i])
+            end
+            set prop_i to prop_i + 1
+        end
+        give back prop_out
+    end
+
+    to divisors(n)
+        if not _is_nat(n) then
+            give back _nat_error("divisors")
+        end
+        give back _divisors_unchecked(floor(n))
+    end
+
+    to proper_divisors(n)
+        if not _is_nat(n) then
+            give back _nat_error("proper_divisors")
+        end
+        give back _proper_divisors_unchecked(floor(n))
+    end
+
+    to _lookup_unchecked(values, index)
+        give back values[index]
+    end
+
+    to _lookup(values, index)
+        if not _is_values_list(values) then
+            give back _list_error("_lookup")
+        end
+        if not _is_nat(index) then
+            give back _nat_error("_lookup")
+        end
+        set look_i to floor(index)
+        if look_i >= length(values) then
+            give back _error("_lookup index is out of range.")
+        end
+        give back _lookup_unchecked(values, look_i)
+    end
+
+    to _sum_over(indices, values)
+        if not is_list(indices) then
+            give back _error("_sum_over expects a list of indices.")
+        end
+        if length(indices) > _max_values() then
+            give back _error("_sum_over accepts at most " + to_text(_max_values()) + " indices.")
+        end
+        if not _is_values_list(values) then
+            give back _list_error("_sum_over")
+        end
+        set sum_total to 0
+        set sum_i to 0
+        while sum_i < length(indices)
+            set sum_value to _lookup(values, indices[sum_i])
+            if _is_error(sum_value) then
+                give back sum_value
+            end
+            set sum_total to sum_total + sum_value
+            set sum_i to sum_i + 1
+        end
+        give back sum_total
+    end
+
+    to _divisor_sum_unchecked(values, n)
+        set dsu_total to 0
+        set dsu_ds to _divisors_unchecked(n)
+        set dsu_i to 0
+        while dsu_i < length(dsu_ds)
+            set dsu_total to dsu_total + _lookup_unchecked(values, dsu_ds[dsu_i])
+            set dsu_i to dsu_i + 1
+        end
+        give back dsu_total
+    end
+
+    // Sum an arithmetic-function table over the divisors of n.
+    to divisor_sum(values, n)
+        if not _is_values_list(values) then
+            give back _list_error("divisor_sum")
+        end
+        if not _is_nat(n) then
+            give back _nat_error("divisor_sum")
+        end
+        set dsum_k to floor(n)
+        if length(values) < dsum_k + 1 then
+            give back _error("divisor_sum requires a value for every index through " + to_text(dsum_k) + ".")
+        end
+        give back _divisor_sum_unchecked(values, dsum_k)
+    end
+
+    to _dirichlet_convolution_unchecked(f_values, g_values, n)
+        set dcu_total to 0
+        set dcu_ds to _divisors_unchecked(n)
+        set dcu_i to 0
+        while dcu_i < length(dcu_ds)
+            set dcu_d to dcu_ds[dcu_i]
+            set dcu_q to _safe_div(n, dcu_d)
+            set dcu_total to dcu_total + _lookup_unchecked(f_values, dcu_d) * _lookup_unchecked(g_values, dcu_q)
+            set dcu_i to dcu_i + 1
+        end
+        give back dcu_total
+    end
+
+    // Dirichlet convolution: sum over d | n of f(d) * g(n / d).
+    to dirichlet_convolution(f_values, g_values, n)
+        if not _is_values_list(f_values) then
+            give back _list_error("dirichlet_convolution")
+        end
+        if not _is_values_list(g_values) then
+            give back _list_error("dirichlet_convolution")
+        end
+        if not _is_nat(n) then
+            give back _nat_error("dirichlet_convolution")
+        end
+        set dconv_k to floor(n)
+        if length(f_values) < dconv_k + 1 then
+            give back _error("dirichlet_convolution requires f values through index " + to_text(dconv_k) + ".")
+        end
+        if length(g_values) < dconv_k + 1 then
+            give back _error("dirichlet_convolution requires g values through index " + to_text(dconv_k) + ".")
+        end
+        give back _dirichlet_convolution_unchecked(f_values, g_values, dconv_k)
+    end
+
+    to zeta_table(limit)
+        if not _is_nat(limit) then
+            give back _nat_error("zeta_table")
+        end
+        set zeta_k to floor(limit)
+        set zeta_out to []
+        set zeta_i to 0
+        while zeta_i <= zeta_k
+            set zeta_out to push(zeta_out, 1)
+            set zeta_i to zeta_i + 1
+        end
+        give back zeta_out
+    end
+
+    to zeta_value(n)
+        if not _is_nat(n) then
+            give back _nat_error("zeta_value")
+        end
+        give back 1
+    end
+
+    to epsilon_value(n)
+        if not _is_nat(n) then
+            give back _nat_error("epsilon_value")
+        end
+        if floor(n) is 1 then
+            give back 1
+        end
+        give back 0
+    end
+
+    // The Mobius function by prime factorisation.  Any squared prime factor
+    // forces mu(n) = 0; otherwise mu(n) is (-1) to the number of prime factors.
+    to _mobius_unchecked(n)
+        if n is 0 then
+            give back 0
+        end
+        if n is 1 then
+            give back 1
+        end
+        set mob_x to n
+        set mob_mu to 1
+        set mob_p to 2
+        while mob_p * mob_p <= mob_x
+            if mob_x % mob_p is 0 then
+                set mob_x to floor(mob_x / mob_p)
+                if mob_x % mob_p is 0 then
+                    give back 0
+                end
+                set mob_mu to 0 - mob_mu
+            end
+            set mob_p to mob_p + 1
+        end
+        if mob_x > 1 then
+            set mob_mu to 0 - mob_mu
+        end
+        give back mob_mu
+    end
+
+    to mobius_table(limit)
+        if not _is_nat(limit) then
+            give back _nat_error("mobius_table")
+        end
+        set mt_k to floor(limit)
+        set mt_table to []
+        set mt_n to 0
+        while mt_n <= mt_k
+            set mt_table to push(mt_table, _mobius_unchecked(mt_n))
+            set mt_n to mt_n + 1
+        end
+        give back mt_table
+    end
+
+    to mobius_value(n)
+        if not _is_nat(n) then
+            give back _nat_error("mobius_value")
+        end
+        give back _mobius_unchecked(floor(n))
+    end
+
+    to sum_mobius_divisors(n)
+        if not _is_nat(n) then
+            give back _nat_error("sum_mobius_divisors")
+        end
+        set smd_k to floor(n)
+        if smd_k is 0 then
+            give back 0
+        end
+        set smd_total to 0
+        set smd_ds to _divisors_unchecked(smd_k)
+        set smd_i to 0
+        while smd_i < length(smd_ds)
+            set smd_total to smd_total + _mobius_unchecked(smd_ds[smd_i])
+            set smd_i to smd_i + 1
+        end
+        give back smd_total
+    end
+
+    // Zeta transform table: g(n) = sum over d | n of f(d).
+    to divisor_transform_table(f_values, limit)
+        if not _is_values_list(f_values) then
+            give back _list_error("divisor_transform_table")
+        end
+        if not _is_nat(limit) then
+            give back _nat_error("divisor_transform_table")
+        end
+        set dtt_k to floor(limit)
+        if length(f_values) < dtt_k + 1 then
+            give back _error("divisor_transform_table requires f values through index " + to_text(dtt_k) + ".")
+        end
+        set dtt_out to []
+        set dtt_n to 0
+        while dtt_n <= dtt_k
+            set dtt_out to push(dtt_out, _divisor_sum_unchecked(f_values, dtt_n))
+            set dtt_n to dtt_n + 1
+        end
+        give back dtt_out
+    end
+
+    // Recover f from g by convolving with the Mobius table.  The Lean
+    // inversion theorem covers positive indices; index 0 is the base case of
+    // the divisor transform, where g(0) = f(0) because divisors 0 = [0].
+    to inverse_divisor_transform(f_values, limit)
+        if not _is_values_list(f_values) then
+            give back _list_error("inverse_divisor_transform")
+        end
+        if not _is_nat(limit) then
+            give back _nat_error("inverse_divisor_transform")
+        end
+        set idt_k to floor(limit)
+        if length(f_values) < idt_k + 1 then
+            give back _error("inverse_divisor_transform requires f values through index " + to_text(idt_k) + ".")
+        end
+        set idt_g to []
+        set idt_n to 0
+        while idt_n <= idt_k
+            set idt_g to push(idt_g, _divisor_sum_unchecked(f_values, idt_n))
+            set idt_n to idt_n + 1
+        end
+        set idt_mu to []
+        set idt_n to 0
+        while idt_n <= idt_k
+            set idt_mu to push(idt_mu, _mobius_unchecked(idt_n))
+            set idt_n to idt_n + 1
+        end
+        set idt_out to []
+        set idt_n to 0
+        while idt_n <= idt_k
+            if idt_n is 0 then
+                set idt_out to push(idt_out, idt_g[0])
+            else
+                set idt_out to push(idt_out, _dirichlet_convolution_unchecked(idt_mu, idt_g, idt_n))
+            end
+            set idt_n to idt_n + 1
+        end
+        give back idt_out
+    end
+
+    to _app(fn_name, argument)
+        give back { kind: "app", fn: { kind: "const", name: fn_name }, arg: argument }
+    end
+
+    to get_divisors_expression()
+        give back _app("Nat.divisors", { kind: "var", name: "n" })
+    end
+
+    to get_divisor_sum_expression()
+        set gds_f_d to _app("f", { kind: "var", name: "d" })
+        give back { kind: "divisor_sum", binder: "d", domain: get_divisors_expression(), body: gds_f_d }
+    end
+
+    // The generic Dirichlet convolution sum_{d | n} f(d) * g(n / d).
+    to get_dirichlet_convolution()
+        set gdc_f_d to _app("f", { kind: "var", name: "d" })
+        set gdc_q to { kind: "floor_div", numerator: { kind: "var", name: "n" }, denominator: { kind: "var", name: "d" } }
+        set gdc_gq to _app("g", gdc_q)
+        set gdc_product to { kind: "mul", left: gdc_f_d, right: gdc_gq }
+        give back { kind: "divisor_sum", binder: "d", domain: get_divisors_expression(), body: gdc_product }
+    end
+
+    // The inversion convolution sum_{d | n} mobius(d) * g(n / d).
+    to get_mobius_convolution()
+        set gmc_mu_d to _app("mobius", { kind: "var", name: "d" })
+        set gmc_q to { kind: "floor_div", numerator: { kind: "var", name: "n" }, denominator: { kind: "var", name: "d" } }
+        set gmc_gq to _app("g", gmc_q)
+        set gmc_product to { kind: "mul", left: gmc_mu_d, right: gmc_gq }
+        give back { kind: "divisor_sum", binder: "d", domain: get_divisors_expression(), body: gmc_product }
+    end
+
+    to get_mobius_sum_lemma()
+        set gms_mu_d to { kind: "var", name: "mu d" }
+        set gms_sum to { kind: "divisor_sum", binder: "d", domain: get_divisors_expression(), body: gms_mu_d }
+        set gms_ind to { kind: "var", name: "if n = 1 then 1 else 0" }
+        give back { kind: "equals", left: gms_sum, right: gms_ind }
+    end
+
+    to get_convolution_identity()
+        set gci_mu_d to { kind: "var", name: "mu d" }
+        set gci_conv to { kind: "divisor_sum", binder: "d", domain: get_divisors_expression(), body: { kind: "var", name: "mu d * 1" } }
+        set gci_eps to { kind: "var", name: "if n = 1 then 1 else 0" }
+        give back { kind: "equals", left: gci_conv, right: gci_eps }
+    end
+
+    to get_lemmas()
+        give back [ get_mobius_sum_lemma(), get_convolution_identity() ]
+    end
+
+    to get_theorem()
+        set thm_n to { kind: "var", name: "n" }
+        set thm_zero to { kind: "const", name: "0" }
+        set thm_positive to { kind: "greater_than", left: thm_n, right: thm_zero }
+
+        // h : forall n, 0 < n -> g n = divisorSum f n
+        set thm_g_n to _app("g", { kind: "var", name: "n" })
+        set thm_transform to get_divisor_sum_expression()
+        set thm_transform_identity to { kind: "equals", left: thm_g_n, right: thm_transform }
+        set thm_h_implication to { kind: "implies", premise: thm_positive, conclusion: thm_transform_identity }
+        set thm_h_statement to { kind: "forall", param: "n", type: "Nat", body: thm_h_implication }
+
+        // forall n, 0 < n -> f n = dirichlet mobius g n
+        set thm_f_n to _app("f", { kind: "var", name: "n" })
+        set thm_inversion to { kind: "equals", left: thm_f_n, right: get_mobius_convolution() }
+        set thm_inversion_implication to { kind: "implies", premise: thm_positive, conclusion: thm_inversion }
+        set thm_forall_n to { kind: "forall", param: "n", type: "Nat", body: thm_inversion_implication }
+
+        set thm_statement to { kind: "forall", param: "f", type: "Function Nat Int", body: { kind: "forall", param: "g", type: "Function Nat Int", body: { kind: "implies", premise: thm_h_statement, conclusion: thm_forall_n } } }
+
+        set thm_steps to [ { kind: "tactic_step", tactic: "intro f g h n hn", explanation: "Fix arithmetic functions f and g, the universal divisor-sum hypothesis h, a positive natural number n, and the proof hn : 0 < n." }, { kind: "tactic_step", tactic: "unfold dirichlet", explanation: "Expose Dirichlet convolution as the divisor sum of mobius(d) * g(n / d)." }, { kind: "tactic_step", tactic: "rw [h n hn]", explanation: "Replace g(n / d) by the divisor sum of f over the divisors of n / d." }, { kind: "tactic_step", tactic: "rw [mul_list_sum_int, List.map_map]", explanation: "Distribute each mobius(d) across the inner list sum to expose the divisor-pair sum." }, { kind: "tactic_step", tactic: "rw [pair_sum_swap (fun d e => mobius d * f e) n hn]", explanation: "Reindex the divisor pairs (d, e) with d * e | n, grouping by e instead of d." }, { kind: "tactic_step", tactic: "rw [list_sum_mul_int, sum_mobius_divisors]", explanation: "Factor f(e) out of the inner sum and replace the remaining Mobius divisor sum by the indicator [n / e = 1]." }, { kind: "tactic_step", tactic: "exact indicator_sum f n hn", explanation: "Only the term e = n survives the indicator sum, which is exactly f(n)." } ]
+
+        give back { kind: "theorem", name: "mobius_inversion", params: ["f : Nat → Int", "g : Nat → Int", "h : ∀ n, 0 < n → g n = divisorSum f n"], statement: thm_statement, proof_steps: thm_steps }
+    end
+
+    to get_statement()
+        give back get_theorem().statement
+    end
+
+    to verify_roundtrip()
+        set vr_statement to get_theorem().statement
+        set vr_before to json.stringify(vr_statement)
+        set vr_restored to json.parse(vr_before)
+        set vr_after to json.stringify(vr_restored)
+        if vr_before is vr_after then
+            give back { ok: yes, reason: "AST round-trip preserved the complete node structure.", ast: vr_restored, text: vr_before }
+        end
+        give back { ok: no, reason: "AST round-trip altered the serialized node structure.", ast: vr_restored, text: vr_before }
+    end
+
+    export all
+end

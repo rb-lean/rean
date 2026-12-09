@@ -28,6 +28,7 @@ import TriangularNumber as tri
 import PythagoreanTriples as pyth_triples
 import SqrtPrimeIrrational as sqrt_prime
 import EuclideanDivision as euclidean_division
+import MobiusInversion as mobius
 
 say "=== Running Rean Test Suite ==="
 
@@ -2691,5 +2692,261 @@ expect contains(inf_html_walk, "<script") to be no
 expect contains(inf_html_walk, "<img") to be no
 expect contains(inf_html_walk, "0 < n") to be yes
 expect files_read("modules/InfinitudeOfPrimes.rb") to be files_read("theorems/infinitude_of_primes.rb")
+
+// Mobius Inversion Formula (rean-029): divisors, Dirichlet convolution,
+// the Mobius divisor-sum indicator, and the inversion theorem.
+say "[mobius] Testing Mobius inversion utilities and theorem..."
+set mi_divs to mobius.divisors(12)
+expect length(mi_divs) to be 6
+expect mi_divs[0] to be 1
+expect mi_divs[1] to be 2
+expect mi_divs[2] to be 3
+expect mi_divs[3] to be 4
+expect mi_divs[4] to be 6
+expect mi_divs[5] to be 12
+set mi_proper to mobius.proper_divisors(12)
+expect length(mi_proper) to be 5
+expect mi_proper[4] to be 6
+
+// Lean boundary convention: divisors 0 = [0] and properDivisors 0 = [].
+set mi_zero_divs to mobius.divisors(0)
+expect length(mi_zero_divs) to be 1
+expect mi_zero_divs[0] to be 0
+expect length(mobius.proper_divisors(0)) to be 0
+set mi_one_divs to mobius.divisors(1)
+expect length(mi_one_divs) to be 1
+expect mi_one_divs[0] to be 1
+expect length(mobius.proper_divisors(1)) to be 0
+
+set mi_mu to mobius.mobius_table(12)
+expect length(mi_mu) to be 13
+expect mi_mu[0] to be 0
+expect mi_mu[1] to be 1
+expect mi_mu[2] to be -1
+expect mi_mu[3] to be -1
+expect mi_mu[4] to be 0
+expect mi_mu[6] to be 1
+expect mi_mu[12] to be 0
+expect mobius.mobius_value(0) to be 0
+expect mobius.mobius_value(7) to be -1
+expect mobius.mobius_value(30) to be -1
+
+expect mobius.sum_mobius_divisors(0) to be 0
+expect mobius.sum_mobius_divisors(1) to be 1
+expect mobius.sum_mobius_divisors(2) to be 0
+expect mobius.sum_mobius_divisors(6) to be 0
+expect mobius.sum_mobius_divisors(12) to be 0
+set mi_n to 1
+while mi_n <= 12
+    if mi_n is 1 then
+        expect mobius.sum_mobius_divisors(mi_n) to be 1
+    end
+    if mi_n is not 1 then
+        expect mobius.sum_mobius_divisors(mi_n) to be 0
+    end
+    set mi_n to mi_n + 1
+end
+
+set mi_zeta to mobius.zeta_table(12)
+set mi_n to 1
+while mi_n <= 12
+    expect mobius.dirichlet_convolution(mi_mu, mi_zeta, mi_n) to be mobius.epsilon_value(mi_n)
+    set mi_n to mi_n + 1
+end
+expect mobius.dirichlet_convolution(mi_mu, mi_zeta, 1) to be 1
+expect mobius.dirichlet_convolution(mi_mu, mi_zeta, 6) to be 0
+expect mobius.dirichlet_convolution(mi_mu, mi_zeta, 12) to be 0
+
+set mi_f to [5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+set mi_g to mobius.divisor_transform_table(mi_f, 12)
+expect mi_g[0] to be 5
+expect mi_g[1] to be 1
+expect mi_g[2] to be 3
+expect mi_g[6] to be 12
+expect mi_g[12] to be 28
+set mi_recovered to mobius.inverse_divisor_transform(mi_f, 12)
+expect mi_recovered[0] to be 5
+set mi_i to 1
+while mi_i < length(mi_f)
+    expect mi_recovered[mi_i] to be mi_f[mi_i]
+    set mi_i to mi_i + 1
+end
+set mi_small to mobius.inverse_divisor_transform([5, 5, 5], 2)
+expect length(mi_small) to be 3
+expect mi_small[0] to be 5
+expect mi_small[1] to be 5
+expect mi_small[2] to be 5
+
+// Malformed and oversized inputs must return structured errors, not crash.
+set mi_text_divisors to mobius.divisors("12")
+expect mi_text_divisors.ok to be no
+expect contains(mi_text_divisors.error, "nonnegative integer") to be yes
+set mi_nil_divisors to mobius.divisors(nothing)
+expect mi_nil_divisors.ok to be no
+expect contains(mi_nil_divisors.error, "nonnegative integer") to be yes
+set mi_fractional_divisors to mobius.divisors(3.5)
+expect mi_fractional_divisors.ok to be no
+expect contains(mi_fractional_divisors.error, "nonnegative integer") to be yes
+set mi_text_table to mobius.mobius_table("5")
+expect mi_text_table.ok to be no
+expect contains(mi_text_table.error, "nonnegative integer") to be yes
+set mi_fractional_value to mobius.mobius_value(3.5)
+expect mi_fractional_value.ok to be no
+expect contains(mi_fractional_value.error, "nonnegative integer") to be yes
+set mi_bad_lookup to mobius._lookup([1, 2], 3.5)
+expect mi_bad_lookup.ok to be no
+expect contains(mi_bad_lookup.error, "nonnegative integer") to be yes
+set mi_nil_lookup to mobius._lookup(nothing, 0)
+expect mi_nil_lookup.ok to be no
+expect contains(mi_nil_lookup.error, "list") to be yes
+set mi_oversized_table to mobius.mobius_table(1000000)
+expect mi_oversized_table.ok to be no
+expect contains(mi_oversized_table.error, "no larger than") to be yes
+set mi_oversized_divisors to mobius.divisors(10001)
+expect mi_oversized_divisors.ok to be no
+expect contains(mi_oversized_divisors.error, "no larger than") to be yes
+set mi_short_sum to mobius.divisor_sum([1, 2], 5)
+expect mi_short_sum.ok to be no
+expect contains(mi_short_sum.error, "requires a value") to be yes
+set mi_short_conv to mobius.dirichlet_convolution([1], [1], 2)
+expect mi_short_conv.ok to be no
+expect contains(mi_short_conv.error, "requires") to be yes
+
+set mi_thm to mobius.get_theorem()
+expect mi_thm.name to be "mobius_inversion"
+expect mi_thm.params[0] to be "f : Nat → Int"
+expect mi_thm.params[1] to be "g : Nat → Int"
+expect mi_thm.params[2] to be "h : ∀ n, 0 < n → g n = divisorSum f n"
+expect mi_thm.statement.kind to be "forall"
+expect mi_thm.statement.param to be "f"
+expect mi_thm.statement.type to be "Function Nat Int"
+set mi_forall_g to mi_thm.statement.body
+expect mi_forall_g.kind to be "forall"
+expect mi_forall_g.param to be "g"
+expect mi_forall_g.type to be "Function Nat Int"
+set mi_hypothesis_implication to mi_forall_g.body
+expect mi_hypothesis_implication.kind to be "implies"
+set mi_hypothesis to mi_hypothesis_implication.premise
+expect mi_hypothesis.kind to be "forall"
+expect mi_hypothesis.param to be "n"
+expect mi_hypothesis.type to be "Nat"
+expect mi_hypothesis.body.kind to be "implies"
+expect mi_hypothesis.body.premise.kind to be "greater_than"
+expect mi_hypothesis.body.premise.left.name to be "n"
+expect mi_hypothesis.body.premise.right.name to be "0"
+set mi_transform to mi_hypothesis.body.conclusion
+expect mi_transform.kind to be "equals"
+expect mi_transform.left.kind to be "app"
+expect mi_transform.left.fn.name to be "g"
+expect mi_transform.left.arg.name to be "n"
+expect mi_transform.right.kind to be "divisor_sum"
+expect mi_transform.right.binder to be "d"
+expect mi_transform.right.domain.fn.name to be "Nat.divisors"
+expect mi_transform.right.body.kind to be "app"
+expect mi_transform.right.body.fn.name to be "f"
+expect mi_transform.right.body.arg.name to be "d"
+set mi_forall_n to mi_hypothesis_implication.conclusion
+expect mi_forall_n.kind to be "forall"
+expect mi_forall_n.param to be "n"
+expect mi_forall_n.type to be "Nat"
+expect mi_forall_n.body.kind to be "implies"
+expect mi_forall_n.body.premise.kind to be "greater_than"
+set mi_inversion to mi_forall_n.body.conclusion
+expect mi_inversion.kind to be "equals"
+expect mi_inversion.left.kind to be "app"
+expect mi_inversion.left.fn.name to be "f"
+expect mi_inversion.left.arg.name to be "n"
+expect mi_inversion.right.kind to be "divisor_sum"
+expect mi_inversion.right.binder to be "d"
+expect mi_inversion.right.domain.fn.name to be "Nat.divisors"
+expect mi_inversion.right.body.kind to be "mul"
+expect mi_inversion.right.body.left.kind to be "app"
+expect mi_inversion.right.body.left.fn.name to be "mobius"
+expect mi_inversion.right.body.left.arg.name to be "d"
+expect mi_inversion.right.body.right.kind to be "app"
+expect mi_inversion.right.body.right.fn.name to be "g"
+expect mi_inversion.right.body.right.arg.kind to be "floor_div"
+expect mi_inversion.right.body.right.arg.numerator.name to be "n"
+expect mi_inversion.right.body.right.arg.denominator.name to be "d"
+
+set mi_translation to rean.translate_theorem(mi_thm)
+expect mi_translation to be "Theorem 'mobius_inversion': for every integer-valued sequence f, for every integer-valued sequence g, if for every natural number n, if n is greater than 0, then g applied to n is equal to the sum over d in the positive divisors of n of f applied to d holds, then for every natural number n, if n is greater than 0, then f applied to n is equal to the sum over d in the positive divisors of n of mobius applied to d multiplied by g applied to the floor of n divided by d holds"
+
+set mi_audit to rean.audit(mi_thm)
+expect mi_audit.sound to be yes
+expect mi_audit.kernel_verified to be no
+expect mi_audit.verification to be "structural"
+expect contains(mi_audit.reason, "mobius_inversion") to be yes
+expect contains(mi_audit.reason, "structural") to be yes
+
+set mi_lemmas to mobius.get_lemmas()
+expect length(mi_lemmas) to be 2
+set mi_sum_lemma to mobius.get_mobius_sum_lemma()
+expect mi_sum_lemma.kind to be "equals"
+expect mi_sum_lemma.left.kind to be "divisor_sum"
+expect mi_sum_lemma.left.body.name to be "mu d"
+expect mi_sum_lemma.right.name to be "if n = 1 then 1 else 0"
+set mi_conv_lemma to mobius.get_convolution_identity()
+expect mi_conv_lemma.left.kind to be "divisor_sum"
+expect contains(rean.translate(mi_conv_lemma), "mu d * 1") to be yes
+set mi_convolution to mobius.get_dirichlet_convolution()
+expect mi_convolution.kind to be "divisor_sum"
+expect mi_convolution.body.kind to be "mul"
+expect mi_convolution.body.left.fn.name to be "f"
+expect mi_convolution.body.right.fn.name to be "g"
+set mi_mobius_convolution to mobius.get_mobius_convolution()
+expect mi_mobius_convolution.kind to be "divisor_sum"
+expect mi_mobius_convolution.body.kind to be "mul"
+expect mi_mobius_convolution.body.left.fn.name to be "mobius"
+expect mi_mobius_convolution.body.right.fn.name to be "g"
+
+set mi_before_text to rean.serialize_ast(mi_thm.statement)
+set mi_restored to rean.deserialize_ast(mi_before_text)
+expect rean.serialize_ast(mi_restored) to be mi_before_text
+expect mi_restored.kind to be "forall"
+expect mi_restored.body.kind to be "forall"
+expect mi_restored.body.body.kind to be "implies"
+expect mi_restored.body.body.premise.kind to be "forall"
+expect mi_restored.body.body.conclusion.kind to be "forall"
+expect mi_restored.body.body.conclusion.body.conclusion.kind to be "equals"
+expect mi_restored.body.body.conclusion.body.conclusion.right.kind to be "divisor_sum"
+set mi_roundtrip to rean.verify_roundtrip_ast(mi_thm.statement)
+expect mi_roundtrip.ok to be yes
+expect contains(mi_roundtrip.reason, "preserved") to be yes
+set mi_module_roundtrip to mobius.verify_roundtrip()
+expect mi_module_roundtrip.ok to be yes
+expect mi_module_roundtrip.ast.kind to be "forall"
+
+set mi_lean_src to files_read("lean/mobius_inversion.lean")
+expect contains(mi_lean_src, "noncomputable def mobius") to be yes
+expect contains(mi_lean_src, "def dirichlet") to be yes
+expect contains(mi_lean_src, "theorem sum_mobius_divisors") to be yes
+expect contains(mi_lean_src, "theorem mobius_inversion") to be yes
+expect contains(mi_lean_src, "theorem mobius_inversion (f g : Nat → Int)") to be yes
+expect contains(mi_lean_src, "(h : ∀ n, 0 < n → g n = divisorSum f n)") to be yes
+expect contains(mi_lean_src, "∀ n, 0 < n → f n = dirichlet mobius g n") to be yes
+expect contains(mi_lean_src, "pair_sum_swap") to be yes
+expect contains(mi_lean_src, "#print axioms mobius_inversion") to be yes
+expect contains(mi_lean_src, "Lean.collectAxioms") to be yes
+expect contains(mi_lean_src, "run_cmd do") to be yes
+expect contains(mi_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(mi_lean_src, "unexpected axioms") to be yes
+expect contains(mi_lean_src, "divisorSum mobius 1 = 1") to be yes
+expect contains(mi_lean_src, "divisorSum mobius 2 = 0") to be yes
+expect contains(mi_lean_src, "divisorSum mobius 6 = 0") to be yes
+expect contains(mi_lean_src, "divisorSum mobius 12 = 0") to be yes
+expect contains(mi_lean_src, "sorry") to be no
+expect contains(mi_lean_src, "admit") to be no
+expect contains(mi_lean_src, "sorryAx") to be no
+expect contains(mi_lean_src, "axiom ") to be no
+expect contains(mi_lean_src, "unsafe ") to be no
+expect contains(mi_lean_src, "native_decide") to be no
+expect contains(mi_lean_src, "@[implemented_by") to be no
+expect contains(mi_lean_src, "extern ") to be no
+set mi_toolchain to files_read("lean-toolchain")
+expect contains(mi_toolchain, "leanprover/lean4:v4.36.0") to be yes
+set mi_manifest to files_read("rb.toml")
+expect contains(mi_manifest, "target_version = \"4.36.0\"") to be yes
+expect files_read("modules/MobiusInversion.rbl") to be files_read("theorems/mobius_inversion.rbl")
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="

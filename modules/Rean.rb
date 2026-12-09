@@ -484,7 +484,7 @@ module Rean
         if type_name is "List Nat" then
             set res to "list of natural numbers"
         end
-        if type_name is "Function Nat Int" then
+        if type_name is "Function Nat Int" or type_name is "Nat → Int" or type_name is "Nat -> Int" then
             set res to "integer-valued sequence"
         end
         if type_name is "R" then
@@ -561,10 +561,18 @@ module Rean
                     if node.body.kind is "forall" then
                         set res to "for every " + subject + ", " + forall_body
                     else
-                        set res to "for every " + subject + ", " + forall_body + " holds"
+                        if ends_with(forall_body, " holds") then
+                            set res to "for every " + subject + ", " + forall_body
+                        else
+                            set res to "for every " + subject + ", " + forall_body + " holds"
+                        end
                     end
                 else
-                    set res to "for every " + subject + ", " + forall_body + " holds"
+                    if ends_with(forall_body, " holds") then
+                        set res to "for every " + subject + ", " + forall_body
+                    else
+                        set res to "for every " + subject + ", " + forall_body + " holds"
+                    end
                 end
             end
         end
@@ -1210,6 +1218,7 @@ module Rean
             give back ""
         end
         set t to trim(regex_replace(_sanitize_text(text), "[ \t\r\n]+", " "))
+        set t to regex_replace(t, "→", "->")
         set parts to split(t, "->")
         if length(parts) <= 1 then
             give back t
