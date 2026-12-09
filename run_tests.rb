@@ -3,6 +3,7 @@
 
 import Rean as rean
 import EuclidPrimes as euclid
+import InfinitudeOfPrimes as infinitude_primes
 import Pythagoras as pyth
 import Sqrt2Irrational as sqrt2
 import Pigeonhole as pigeon
@@ -2511,5 +2512,184 @@ expect contains(euclidean_lean_src, "sorryAx") to be no
 expect contains(euclidean_lean_src, "native_decide") to be no
 expect contains(euclidean_lean_src, "implemented_by") to be no
 expect files_read("modules/EuclideanDivision.rb") to be files_read("theorems/euclidean_division.rb")
+
+
+// Infinitude of Primes: statement, translation, proof, audit and roundtrip
+say "[15b/15] Testing Euclid's infinitude of primes..."
+set inf_thm to infinitude_primes.get_theorem()
+expect inf_thm.name to be "infinitude_of_primes"
+expect length(inf_thm.params) to be 1
+expect inf_thm.params[0] to be "n : Nat"
+set inf_stmt to inf_thm.statement
+expect inf_stmt.kind to be "forall"
+expect inf_stmt.param to be "n"
+expect inf_stmt.type to be "Nat"
+expect inf_stmt.body.kind to be "exists"
+expect inf_stmt.body.param to be "p"
+expect inf_stmt.body.type to be "Nat"
+expect inf_stmt.body.body.kind to be "and"
+expect inf_stmt.body.body.left.kind to be "greater_than"
+expect inf_stmt.body.body.left.left.name to be "p"
+expect inf_stmt.body.body.left.right.name to be "n"
+expect inf_stmt.body.body.right.kind to be "predicate"
+expect inf_stmt.body.body.right.name to be "Prime"
+expect inf_stmt.body.body.right.args[0].name to be "p"
+set inf_candidate to infinitude_primes.get_factorial_candidate()
+expect inf_candidate.kind to be "var"
+expect inf_candidate.name to be "fact n + 1"
+expect infinitude_primes.get_candidate().name to be "fact n + 1"
+set inf_bound to infinitude_primes.get_prime_exceeds_n()
+expect inf_bound.kind to be "greater_than"
+expect inf_bound.left.name to be "p"
+expect inf_bound.right.name to be "n"
+set inf_imports to infinitude_primes.get_imports()
+expect is_list(inf_imports) to be yes
+expect length(inf_imports) to be 4
+expect inf_imports[0] to be "Init"
+expect inf_imports[1] to be "Init.Data.Nat.Lemmas"
+expect inf_imports[2] to be "Init.Data.Nat.Dvd"
+expect inf_imports[3] to be "Init.Omega"
+expect length(inf_thm.imports) to be 4
+set inf_deps to infinitude_primes.get_dependencies()
+expect length(inf_deps) to be 4
+expect inf_deps[0] to be "Nat.Prime"
+expect inf_deps[1] to be "Nat.strongRecOn"
+expect inf_deps[2] to be "Nat.dvd_sub"
+expect inf_deps[3] to be "Nat.dvd_one"
+set inf_alt_thm to infinitude_primes.get_theorem_prime_first()
+expect rean.audit(inf_alt_thm).sound to be yes
+expect inf_alt_thm.statement.body.body.left.kind to be "predicate"
+set inf_trans to rean.translate_theorem(inf_thm)
+say "  Translation: " + inf_trans
+expect contains(inf_trans, "infinitude_of_primes") to be yes
+expect contains(inf_trans, "for every natural number n") to be yes
+expect contains(inf_trans, "there exists some natural number p") to be yes
+expect contains(inf_trans, "p is greater than n") to be yes
+expect contains(inf_trans, "p is a prime number") to be yes
+set inf_walk to rean.explain_proof(inf_thm)
+say inf_walk
+expect contains(inf_walk, "intro n") to be yes
+expect contains(inf_walk, "fact n + 1") to be yes
+expect contains(inf_walk, "exists_prime_dvd") to be yes
+expect contains(inf_walk, "Nat.le_of_not_lt") to be yes
+expect contains(inf_walk, "hppos : 0 < p") to be yes
+expect contains(inf_walk, "dvd_fact hppos hpn") to be yes
+expect contains(inf_walk, "Nat.dvd_sub") to be yes
+expect contains(inf_walk, "Nat.dvd_one") to be yes
+expect contains(inf_walk, "Q.E.D.") to be yes
+set inf_audit to rean.audit(inf_thm)
+expect inf_audit.sound to be yes
+expect inf_audit.kernel_verified to be no
+expect inf_audit.verification to be "structural"
+expect contains(inf_audit.reason, "infinitude_of_primes") to be yes
+expect contains(inf_audit.reason, "structural") to be yes
+set inf_roundtrip to infinitude_primes.verify_roundtrip()
+expect inf_roundtrip.ok to be yes
+expect inf_roundtrip.ast.kind to be "forall"
+expect inf_roundtrip.ast.param to be "n"
+expect infinitude_primes.verify_canonical_roundtrip().ok to be yes
+set inf_before_text to rean.serialize_ast(inf_stmt)
+set inf_restored to rean.deserialize_ast(inf_before_text)
+expect rean.serialize_ast(inf_restored) to be inf_before_text
+expect inf_restored.body.body.left.kind to be "greater_than"
+expect inf_restored.body.body.right.name to be "Prime"
+expect rean.verify_roundtrip_ast(inf_stmt).ok to be yes
+set inf_lean_src to files_read("lean/infinitude_of_primes.lean")
+expect contains(inf_lean_src, "def Prime") to be yes
+expect contains(inf_lean_src, "def fact") to be yes
+expect contains(inf_lean_src, "theorem fact_pos") to be yes
+expect contains(inf_lean_src, "theorem dvd_fact") to be yes
+expect contains(inf_lean_src, "theorem exists_prime_dvd") to be yes
+expect contains(inf_lean_src, "theorem infinitude_of_primes") to be yes
+expect contains(inf_lean_src, "∀ n : Nat, ∃ p : Nat, n < p ∧ Nat.Prime p") to be yes
+expect contains(inf_lean_src, "Nat.strongRecOn") to be yes
+expect contains(inf_lean_src, "Nat.dvd_sub") to be yes
+expect contains(inf_lean_src, "import Lean.Elab.Command") to be yes
+expect contains(inf_lean_src, "#print axioms infinitude_of_primes") to be yes
+expect contains(inf_lean_src, "Lean.collectAxioms") to be yes
+expect contains(inf_lean_src, "unexpected axioms") to be yes
+expect contains(inf_lean_src, "``InfinitudeOfPrimes.infinitude_of_primes") to be yes
+expect contains(inf_lean_src, "``InfinitudeOfPrimes.exists_prime_dvd") to be yes
+expect contains(inf_lean_src, "allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]") to be yes
+expect contains(inf_lean_src, "fact 5 = 120") to be yes
+expect contains(inf_lean_src, "sorry") to be no
+expect contains(inf_lean_src, "admit") to be no
+expect contains(inf_lean_src, "sorryAx") to be no
+expect contains(inf_lean_src, "native_decide") to be no
+expect contains(inf_lean_src, "implemented_by") to be no
+expect contains(inf_lean_src, "ofReduceBool") to be no
+expect contains(inf_lean_src, "axiom ") to be no
+expect contains(inf_lean_src, "constant ") to be no
+expect contains(inf_lean_src, "opaque ") to be no
+expect contains(inf_lean_src, "unsafe ") to be no
+expect contains(inf_lean_src, "extern ") to be no
+
+// Infinitude adversarial hardening: nil/primitive/malformed/oversized/deep AST,
+// forbidden trust escapes, unicode evasion, binder drift, and display limits.
+expect infinitude_primes._roundtrip(nothing).ok to be no
+expect contains(infinitude_primes._roundtrip(nothing).reason, "empty") to be yes
+expect infinitude_primes._roundtrip(5).ok to be no
+expect infinitude_primes._roundtrip([]).ok to be no
+set inf_missing_body to infinitude_primes._roundtrip({ kind: "forall", param: "n", type: "Nat" })
+expect inf_missing_body.ok to be no
+expect contains(inf_missing_body.reason, "validation") to be yes
+set inf_wrong_arity to infinitude_primes._roundtrip({ kind: "exists", param: "p", type: "Nat", body: { kind: "predicate", name: "Prime", args: [{ kind: "var", name: "p" }, { kind: "var", name: "n" }] } })
+expect inf_wrong_arity.ok to be no
+expect contains(inf_wrong_arity.reason, "requires exactly 1") to be yes
+set inf_unsafe_binder to infinitude_primes._roundtrip({ kind: "forall", param: "../../etc/passwd", type: "Nat", body: { kind: "var", name: "n" } })
+expect inf_unsafe_binder.ok to be no
+expect contains(inf_unsafe_binder.reason, "not a valid identifier") to be yes
+set inf_oversized_name to ""
+set inf_oversized_i to 0
+while inf_oversized_i < 5000
+    set inf_oversized_name to inf_oversized_name + "x"
+    set inf_oversized_i to inf_oversized_i + 1
+end
+set inf_oversized to infinitude_primes._roundtrip({ kind: "var", name: inf_oversized_name })
+expect inf_oversized.ok to be no
+expect contains(inf_oversized.reason, "maximum length") to be yes
+set inf_deep to { kind: "var", name: "n" }
+set inf_deep_i to 0
+while inf_deep_i < 300
+    set inf_deep to { kind: "forall", param: "n", type: "Nat", body: inf_deep }
+    set inf_deep_i to inf_deep_i + 1
+end
+expect contains(infinitude_primes._roundtrip(inf_deep).reason, "depth") to be yes
+set inf_escapes to ["sorry", "admit", "sorryAx", "native_decide", "ofReduceBool", "implemented_by", "axiom", "constant", "opaque", "unsafe", "extern"]
+set inf_escape_index to 0
+while inf_escape_index < length(inf_escapes)
+    set inf_escaped_thm to { kind: "theorem", name: "infinitude_of_primes", params: inf_thm.params, statement: inf_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: inf_escapes[inf_escape_index], explanation: "pretend" } ] }
+    expect rean.audit(inf_escaped_thm).sound to be no
+    expect contains(rean.audit(inf_escaped_thm).reason, "forbidden trust escape") to be yes
+    set inf_escape_index to inf_escape_index + 1
+end
+set inf_unicode_sorry to { kind: "theorem", name: "infinitude_of_primes", params: inf_thm.params, statement: inf_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: "sorr\u200By", explanation: "pretend" } ] }
+expect rean.audit(inf_unicode_sorry).sound to be no
+expect contains(rean.audit(inf_unicode_sorry).reason, "forbidden trust escape") to be yes
+set inf_drift_stmt to { kind: "forall", param: "n", type: "Bool", body: inf_stmt.body }
+set inf_drift_thm to { kind: "theorem", name: "infinitude_of_primes", params: ["n : Nat"], statement: inf_drift_stmt, proof_steps: [ { kind: "tactic_step", tactic: "intro n", explanation: "Fix n." } ] }
+expect rean.audit(inf_drift_thm).sound to be no
+expect contains(rean.audit(inf_drift_thm).reason, "type") to be yes
+set inf_many_steps to []
+set inf_many_i to 0
+while inf_many_i < 2049
+    set inf_many_steps to push(inf_many_steps, { kind: "tactic_step", tactic: "omega", explanation: "close the branch" })
+    set inf_many_i to inf_many_i + 1
+end
+set inf_many_thm to { kind: "theorem", name: "infinitude_of_primes", params: inf_thm.params, statement: inf_thm.statement, proof_steps: inf_many_steps }
+expect rean.audit(inf_many_thm).sound to be no
+expect contains(rean.audit(inf_many_thm).reason, "maximum step count") to be yes
+expect rean.audit(nothing).sound to be no
+expect rean.translate_theorem(nothing) to be "Theorem: unavailable"
+expect rean.explain_proof(nothing) to be "Proof Walkthrough: unavailable"
+set inf_huge_thm to { kind: "theorem", name: inf_oversized_name, params: inf_thm.params, statement: inf_thm.statement, proof_steps: inf_thm.proof_steps }
+expect contains(rean.translate_theorem(inf_huge_thm), "<oversized theorem name>") to be yes
+expect contains(rean.explain_proof(inf_huge_thm), "<oversized theorem name>") to be yes
+set inf_html_thm to { kind: "theorem", name: "infinitude_of_primes", params: inf_thm.params, statement: inf_thm.statement, proof_steps: [ { kind: "tactic_step", tactic: "exact <script>alert(1)</script>", explanation: "<img src=x onerror=alert(1)>" }, { kind: "tactic_step", tactic: "have h : 0 < n", explanation: "Keep the ordinary comparison readable." } ] }
+set inf_html_walk to rean.explain_proof(inf_html_thm)
+expect contains(inf_html_walk, "<script") to be no
+expect contains(inf_html_walk, "<img") to be no
+expect contains(inf_html_walk, "0 < n") to be yes
+expect files_read("modules/InfinitudeOfPrimes.rb") to be files_read("theorems/infinitude_of_primes.rb")
 
 say "=== All Rean Structural Tests Passed (Lean kernel verification is performed by the external gate) ==="

@@ -977,11 +977,11 @@ module Rean
                 if not _is_nonempty_text(current.binder) then
                     give back { valid: no, error: "Malformed divisor_sum node: missing binder" }
                 end
-                if not _is_valid_identifier(_sanitize_text(current.binder)) then
-                    give back { valid: no, error: "Malformed divisor_sum node: binder is not a valid identifier" }
-                end
                 if length(current.binder) > 4096 then
                     give back { valid: no, error: "Malformed divisor_sum node: binder exceeds the maximum length" }
+                end
+                if not _is_valid_identifier(_sanitize_text(current.binder)) then
+                    give back { valid: no, error: "Malformed divisor_sum node: binder is not a valid identifier" }
                 end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed divisor_sum node: missing domain or body" }
@@ -997,11 +997,11 @@ module Rean
                 if not _is_nonempty_text(current.binder) then
                     give back { valid: no, error: "Malformed sum_range node: missing binder" }
                 end
-                if not _is_valid_identifier(_sanitize_text(current.binder)) then
-                    give back { valid: no, error: "Malformed sum_range node: binder is not a valid identifier" }
-                end
                 if length(current.binder) > 4096 then
                     give back { valid: no, error: "Malformed sum_range node: binder exceeds the maximum length" }
+                end
+                if not _is_valid_identifier(_sanitize_text(current.binder)) then
+                    give back { valid: no, error: "Malformed sum_range node: binder is not a valid identifier" }
                 end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
@@ -1017,11 +1017,11 @@ module Rean
                 if not _is_nonempty_text(current.binder) then
                     give back { valid: no, error: "Malformed finset_sum node: missing binder" }
                 end
-                if not _is_valid_identifier(_sanitize_text(current.binder)) then
-                    give back { valid: no, error: "Malformed finset_sum node: binder is not a valid identifier" }
-                end
                 if length(current.binder) > 4096 then
                     give back { valid: no, error: "Malformed finset_sum node: binder exceeds the maximum length" }
+                end
+                if not _is_valid_identifier(_sanitize_text(current.binder)) then
+                    give back { valid: no, error: "Malformed finset_sum node: binder is not a valid identifier" }
                 end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed finset_sum node: missing domain or body" }
@@ -1707,17 +1707,17 @@ module Rean
             give back { sound: no, kernel_verified: no, verification: "structural", reason: _sanitize_text("Invalid theorem statement AST: " + to_text(ast_check.error)) }
         end
 
-        set free_vars to _collect_free_simple_vars(thm.statement, [], [])
-        if length(free_vars) > 0 then
-            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement contains unbound free variable '" + _sanitize_text(free_vars[0]) + "'" }
-        end
-
         if thm.proof_steps is nothing or not is_list(thm.proof_steps) or length(thm.proof_steps) is 0 then
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body is empty (unproved conjecture)" }
         end
 
         if length(thm.proof_steps) > 2048 then
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum step count" }
+        end
+
+        set free_vars to _collect_free_simple_vars(thm.statement, [], [])
+        if length(free_vars) > 0 then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement contains unbound free variable '" + _sanitize_text(free_vars[0]) + "'" }
         end
 
         set i to 0

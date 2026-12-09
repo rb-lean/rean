@@ -167,7 +167,7 @@ module Rean
         if length(name) > 512 then
             give back "<oversized theorem name>"
         end
-        give back _sanitize_text(name)
+        give back _neutralize_html_tags(_sanitize_text(name))
     end
 
     to _text_size(value)
@@ -213,8 +213,8 @@ module Rean
         if regex_is_match(name, "^\\[[0-9]+(, [0-9]+)*\\]$") then
             give back yes
         end
-        if regex_is_match(name, "^range [A-Za-z0-9_.]+$") then
-            give back yes
+        if starts_with(name, "range ") then
+            give back _is_valid_identifier(regex_replace(name, "^range ", ""))
         end
         give back no
     end
@@ -912,6 +912,9 @@ module Rean
                 if not _is_nonempty_text(current.param) then
                     give back { valid: no, error: "Malformed " + k + " node: missing parameter" }
                 end
+                if not _is_valid_identifier(_sanitize_text(current.param)) then
+                    give back { valid: no, error: "Malformed " + k + " node: parameter is not a valid identifier" }
+                end
                 if not _is_nonempty_text(current.type) then
                     give back { valid: no, error: "Malformed " + k + " node: missing type" }
                 end
@@ -977,6 +980,9 @@ module Rean
                 if length(current.binder) > 4096 then
                     give back { valid: no, error: "Malformed divisor_sum node: binder exceeds the maximum length" }
                 end
+                if not _is_valid_identifier(_sanitize_text(current.binder)) then
+                    give back { valid: no, error: "Malformed divisor_sum node: binder is not a valid identifier" }
+                end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed divisor_sum node: missing domain or body" }
                 end
@@ -994,6 +1000,9 @@ module Rean
                 if length(current.binder) > 4096 then
                     give back { valid: no, error: "Malformed sum_range node: binder exceeds the maximum length" }
                 end
+                if not _is_valid_identifier(_sanitize_text(current.binder)) then
+                    give back { valid: no, error: "Malformed sum_range node: binder is not a valid identifier" }
+                end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed sum_range node: missing domain or body" }
                 end
@@ -1010,6 +1019,9 @@ module Rean
                 end
                 if length(current.binder) > 4096 then
                     give back { valid: no, error: "Malformed finset_sum node: binder exceeds the maximum length" }
+                end
+                if not _is_valid_identifier(_sanitize_text(current.binder)) then
+                    give back { valid: no, error: "Malformed finset_sum node: binder is not a valid identifier" }
                 end
                 if current.domain is nothing or current.body is nothing then
                     give back { valid: no, error: "Malformed finset_sum node: missing domain or body" }
@@ -1147,15 +1159,16 @@ module Rean
     end
 
     to _extract_param_name(entry)
-        give back regex_replace(_sanitize_text(entry), " :.*$", "")
+        set safe to trim(_sanitize_text(entry))
+        give back trim(regex_replace(safe, "\\s*:.*$", ""))
     end
 
     to _extract_param_type(entry)
-        set safe to _sanitize_text(entry)
-        if not regex_is_match(safe, " *:") then
+        set safe to trim(_sanitize_text(entry))
+        if not regex_is_match(safe, ":") then
             give back ""
         end
-        give back trim(regex_replace(safe, "^[A-Za-z0-9_.]+ *: *", ""))
+        give back trim(regex_replace(safe, "^[^:]*:\\s*", ""))
     end
 
     to _is_valid_param_entry(entry)
@@ -1165,7 +1178,17 @@ module Rean
         if length(entry) > 512 then
             give back no
         end
-        give back regex_is_match(entry, "^[A-Za-z0-9_.]+( :.+)?$")
+        set safe to trim(_sanitize_text(entry))
+        if not regex_is_match(safe, ":") then
+            give back no
+        end
+        if not _is_valid_identifier(_extract_param_name(safe)) then
+            give back no
+        end
+        if not _is_nonempty_text(_extract_param_type(safe)) then
+            give back no
+        end
+        give back yes
     end
 
     to _type_atom_paren(text)
@@ -1226,6 +1249,395 @@ module Rean
         give back -1
     end
 
+    to _is_simple_identifier(name)
+        if not _is_valid_identifier(name) then
+            give back no
+        end
+        give back regex_is_match(name, "^[A-Za-z_][A-Za-z0-9_]*$")
+    end
+
+    to _is_typeclass_binder(type_text)
+        set t to _normalize_type_text(type_text)
+        give back regex_is_match(t, "^(Group|CommRing|Field|Ring|AddCommGroup|AddGroup|Module|Fintype|TopologicalSpace)( |$)")
+    end
+
+    to _binder_type_drift(name, declared_type, binder_type)
+        if not _is_nonempty_text(declared_type) then
+            give back "Theorem statement binder '" + name + "' has no declared type"
+        end
+        if not _is_nonempty_text(binder_type) then
+            give back "Theorem statement binder '" + name + "' is missing its type"
+        end
+        set normalized_declared to _normalize_type_text(declared_type)
+        set normalized_binder to _normalize_type_text(binder_type)
+        if normalized_declared is normalized_binder then
+            give back ""
+        end
+        if _is_sort_type(normalized_declared) and not (normalized_declared is "Prop") and _is_typeclass_binder(normalized_binder) then
+            give back ""
+        end
+        give back "Theorem statement binder '" + name + "' has type '" + _sanitize_text(binder_type) + "' but the declaration specifies type '" + _sanitize_text(declared_type) + "'"
+    end
+
+    to _normalize_expr_text(text)
+        if not is_text(text) then
+            give back ""
+        end
+        set out to _sanitize_text(text)
+        set out to regex_replace(out, "\\bNat\\.", "")
+        set out to regex_replace(out, "\\b([A-Za-z_][A-Za-z0-9_]*)\\.Coprime\\b", "Coprime $1")
+        set out to regex_replace(out, "\\bDvd\\b", "dvd")
+        set out to regex_replace(out, "∣", "dvd")
+        set out to regex_replace(out, "∧", "and")
+        set out to regex_replace(out, "∨", "or")
+        set out to regex_replace(out, "¬", "not")
+        set out to regex_replace(out, "→", "->")
+        set out to regex_replace(out, "[ \\t\\r\\n]+", "")
+        give back out
+    end
+
+    to _canon_list(args)
+        set out to ""
+        if not is_list(args) then
+            give back out
+        end
+        set i to 0
+        while i < length(args)
+            set arg to args[i]
+            if is_record(arg) then
+                set out to out + _canon_expr(arg)
+            else
+                if is_text(arg) then
+                    set out to out + _sanitize_text(arg)
+                end
+            end
+            set i to i + 1
+        end
+        give back out
+    end
+
+    to _canon_expr(node)
+        if node is nothing or not is_record(node) then
+            give back ""
+        end
+        set k to node.kind
+        if k is "var" or k is "const" or k is "sort" then
+            give back _sanitize_text(node.name)
+        end
+        if k is "app" then
+            give back _canon_expr(node.fn) + " " + _canon_expr(node.arg)
+        end
+        if k is "predicate" then
+            set pname to _normalize_expr_text(node.name)
+            set payload to _canon_list(node.args)
+            if length(payload) is 0 and is_text(node.target) then
+                set payload to _sanitize_text(node.target)
+            end
+            if length(payload) is 0 and is_text(node.a) then
+                set payload to _sanitize_text(node.a) + _sanitize_text(node.b) + _sanitize_text(node.c)
+            end
+            if pname is "dvd" then
+                set args to node.args
+                if is_list(args) and length(args) >= 2 then
+                    give back _canon_expr(args[0]) + "dvd" + _canon_expr(args[1])
+                end
+            end
+            give back pname + payload
+        end
+        if k is "equals" then
+            give back _canon_expr(node.left) + "=" + _canon_expr(node.right)
+        end
+        if k is "greater_than" then
+            give back _canon_expr(node.right) + "<" + _canon_expr(node.left)
+        end
+        if k is "less_than_or_equal" then
+            give back _canon_expr(node.left) + "<=" + _canon_expr(node.right)
+        end
+        if k is "and" then
+            give back _canon_expr(node.left) + "and" + _canon_expr(node.right)
+        end
+        if k is "or" then
+            give back _canon_expr(node.left) + "or" + _canon_expr(node.right)
+        end
+        if k is "not" then
+            give back "not" + _canon_expr(node.operand)
+        end
+        if k is "implies" then
+            give back _canon_expr(node.premise) + "->" + _canon_expr(node.conclusion)
+        end
+        if k is "mul" then
+            give back _canon_expr(node.left) + "*" + _canon_expr(node.right)
+        end
+        if k is "sub" then
+            give back _canon_expr(node.left) + "-" + _canon_expr(node.right)
+        end
+        if k is "pow" then
+            give back _canon_expr(node.base) + "^" + _canon_expr(node.exponent)
+        end
+        if k is "element_of" then
+            give back _canon_expr(node.element) + "in" + _canon_expr(node.set_expr)
+        end
+        if k is "forall" or k is "exists" or k is "lambda" then
+            give back k + _sanitize_text(node.param) + ":" + _sanitize_text(node.type) + "." + _canon_expr(node.body)
+        end
+        if k is "sum_range" or k is "finset_sum" or k is "divisor_sum" then
+            give back k + _sanitize_text(node.binder) + "in" + _canon_expr(node.domain) + "." + _canon_expr(node.body)
+        end
+        set fallback to ""
+        if is_text(node.name) then
+            set fallback to _sanitize_text(node.name)
+        end
+        give back fallback
+    end
+
+    to _ast_children(node)
+        set children to []
+        if node is nothing or not is_record(node) then
+            give back children
+        end
+        set k to node.kind
+        if k is "forall" or k is "exists" or k is "lambda" then
+            if node.body is not nothing then
+                set children to push(children, node.body)
+            end
+        end
+        if k is "implies" then
+            if node.premise is not nothing then
+                set children to push(children, node.premise)
+            end
+            if node.conclusion is not nothing then
+                set children to push(children, node.conclusion)
+            end
+        end
+        if k is "and" or k is "or" or k is "equals" or k is "sub" or k is "greater_than" or k is "less_than_or_equal" or k is "mul" then
+            if node.left is not nothing then
+                set children to push(children, node.left)
+            end
+            if node.right is not nothing then
+                set children to push(children, node.right)
+            end
+        end
+        if k is "not" or k is "totient" or k is "divisors" then
+            if node.operand is not nothing then
+                set children to push(children, node.operand)
+            end
+        end
+        if k is "element_of" then
+            if node.element is not nothing then
+                set children to push(children, node.element)
+            end
+            if node.set_expr is not nothing then
+                set children to push(children, node.set_expr)
+            end
+        end
+        if k is "app" then
+            if node.fn is not nothing then
+                set children to push(children, node.fn)
+            end
+            if node.arg is not nothing then
+                set children to push(children, node.arg)
+            end
+        end
+        if k is "sum_range" or k is "finset_sum" or k is "divisor_sum" then
+            if node.domain is not nothing then
+                set children to push(children, node.domain)
+            end
+            if node.body is not nothing then
+                set children to push(children, node.body)
+            end
+        end
+        if k is "padic_val" or k is "factorial_val" then
+            if node.base is not nothing then
+                set children to push(children, node.base)
+            end
+            if node.operand is not nothing then
+                set children to push(children, node.operand)
+            end
+        end
+        if k is "floor_div" then
+            if node.numerator is not nothing then
+                set children to push(children, node.numerator)
+            end
+            if node.denominator is not nothing then
+                set children to push(children, node.denominator)
+            end
+        end
+        if k is "pow" then
+            if node.base is not nothing then
+                set children to push(children, node.base)
+            end
+            if node.exponent is not nothing then
+                set children to push(children, node.exponent)
+            end
+        end
+        if k is "predicate" and is_list(node.args) then
+            set i to 0
+            while i < length(node.args)
+                if is_record(node.args[i]) then
+                    set children to push(children, node.args[i])
+                end
+                set i to i + 1
+            end
+        end
+        give back children
+    end
+
+    to _collect_forall_binders(node, acc)
+        if node is nothing or not is_record(node) then
+            give back acc
+        end
+        if node.kind is "forall" then
+            set acc to push(acc, { name: _sanitize_text(node.param), type: _sanitize_text(node.type) })
+        end
+        set children to _ast_children(node)
+        set i to 0
+        while i < length(children)
+            set acc to _collect_forall_binders(children[i], acc)
+            set i to i + 1
+        end
+        give back acc
+    end
+
+    to _collect_implies_premises(node, acc)
+        if node is nothing or not is_record(node) then
+            give back acc
+        end
+        if node.kind is "implies" then
+            if node.premise is not nothing then
+                set acc to push(acc, node.premise)
+            end
+        end
+        set children to _ast_children(node)
+        set i to 0
+        while i < length(children)
+            set acc to _collect_implies_premises(children[i], acc)
+            set i to i + 1
+        end
+        give back acc
+    end
+
+    to _collect_free_simple_vars(node, bound, acc)
+        if node is nothing or not is_record(node) then
+            give back acc
+        end
+        set k to node.kind
+        if k is "var" then
+            set name to _sanitize_text(node.name)
+            if _is_simple_identifier(name) and not contains(bound, name) then
+                set acc to push(acc, name)
+            end
+            give back acc
+        end
+        if k is "forall" or k is "exists" or k is "lambda" then
+            set inner to push(bound, _sanitize_text(node.param))
+            give back _collect_free_simple_vars(node.body, inner, acc)
+        end
+        if k is "sum_range" or k is "finset_sum" or k is "divisor_sum" then
+            set acc to _collect_free_simple_vars(node.domain, bound, acc)
+            set inner to push(bound, _sanitize_text(node.binder))
+            give back _collect_free_simple_vars(node.body, inner, acc)
+        end
+        set children to _ast_children(node)
+        set i to 0
+        while i < length(children)
+            set acc to _collect_free_simple_vars(children[i], bound, acc)
+            set i to i + 1
+        end
+        give back acc
+    end
+
+    to _text_mentions_identifier(text, name)
+        if not is_text(text) or not _is_simple_identifier(name) then
+            give back no
+        end
+        if text is name then
+            give back yes
+        end
+        give back regex_is_match(text, "(^|[^A-Za-z0-9_])" + name + "([^A-Za-z0-9_]|$)")
+    end
+
+    to _expr_mentions_identifier(node, name)
+        if is_text(node) then
+            give back _text_mentions_identifier(node, name)
+        end
+        if node is nothing or not is_record(node) then
+            give back no
+        end
+        if is_text(node.name) and _text_mentions_identifier(node.name, name) then
+            give back yes
+        end
+        if is_text(node.param) and _text_mentions_identifier(node.param, name) then
+            give back yes
+        end
+        if is_text(node.target) and _text_mentions_identifier(node.target, name) then
+            give back yes
+        end
+        if is_text(node.a) and _text_mentions_identifier(node.a, name) then
+            give back yes
+        end
+        if is_text(node.b) and _text_mentions_identifier(node.b, name) then
+            give back yes
+        end
+        if is_text(node.c) and _text_mentions_identifier(node.c, name) then
+            give back yes
+        end
+        if is_list(node.args) then
+            set i to 0
+            while i < length(node.args)
+                if _expr_mentions_identifier(node.args[i], name) then
+                    give back yes
+                end
+                set i to i + 1
+            end
+        end
+        set children to _ast_children(node)
+        set i to 0
+        while i < length(children)
+            if _expr_mentions_identifier(children[i], name) then
+                give back yes
+            end
+            set i to i + 1
+        end
+        give back no
+    end
+
+    to _premise_matches_type(premises, type_text)
+        set want to _normalize_expr_text(type_text)
+        if length(want) is 0 then
+            give back no
+        end
+        set i to 0
+        while i < length(premises)
+            if _normalize_expr_text(_canon_expr(premises[i])) is want then
+                give back yes
+            end
+            set i to i + 1
+        end
+        give back no
+    end
+
+    to _premises_mention(premises, name)
+        set i to 0
+        while i < length(premises)
+            if _expr_mentions_identifier(premises[i], name) then
+                give back yes
+            end
+            set i to i + 1
+        end
+        give back no
+    end
+
+    to _binder_is_bound(binders, name)
+        set i to 0
+        while i < length(binders)
+            if binders[i].name is name then
+                give back yes
+            end
+            set i to i + 1
+        end
+        give back no
+    end
+
     to _contains_forbidden_tactic(tactic)
         if not is_text(tactic) then
             give back no
@@ -1274,8 +1686,15 @@ module Rean
             if not _is_valid_identifier(param_name) then
                 give back { sound: no, kernel_verified: no, verification: "structural", reason: "Invalid theorem parameter identifier at position " + to_text(pindex + 1) }
             end
+            if _find_param_index(param_names, param_name) >= 0 then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Duplicate theorem parameter identifier '" + param_name + "'" }
+            end
+            set param_type to _extract_param_type(param_entry)
+            if not _is_nonempty_text(param_type) then
+                give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem parameter '" + param_name + "' is missing a declared type" }
+            end
             set param_names to push(param_names, param_name)
-            set param_types to push(param_types, _extract_param_type(param_entry))
+            set param_types to push(param_types, param_type)
             set pindex to pindex + 1
         end
 
@@ -1294,6 +1713,11 @@ module Rean
 
         if length(thm.proof_steps) > 2048 then
             give back { sound: no, kernel_verified: no, verification: "structural", reason: "Proof body exceeds the maximum step count" }
+        end
+
+        set free_vars to _collect_free_simple_vars(thm.statement, [], [])
+        if length(free_vars) > 0 then
+            give back { sound: no, kernel_verified: no, verification: "structural", reason: "Theorem statement contains unbound free variable '" + _sanitize_text(free_vars[0]) + "'" }
         end
 
         set i to 0
